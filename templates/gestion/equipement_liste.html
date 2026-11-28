@@ -21,8 +21,29 @@
   {% endfor %}
 </section>
 
+{% if recap.n_config or recap.n_retard or alerte %}
+<section class="recap-alertes" aria-label="Alertes">
+  <article class="carte compacte">
+    <header><h2><span class="ms {% if recap.n_config %}t-alerte{% else %}muted{% endif %}">warning</span> Configuration modifiée</h2>
+      {% if recap.n_config %}<a class="lien" href="?alerte=config">{{ recap.n_config }} équipement{{ recap.n_config|pluralize }}</a>{% endif %}</header>
+    {% if recap.derniers %}<ul>{% for c in recap.derniers %}
+      <li><span><a class="lien mono" href="{% url 'equipement_detail' c.equipement.pk %}#changements">{{ c.equipement.code_inventaire }}</a> {{ c.resume }}</span><span>{{ c.date|date:"d/m H:i" }}</span></li>
+    {% endfor %}</ul>{% else %}<p class="small muted" style="margin:0">Aucun changement matériel ou logiciel à voir.</p>{% endif %}
+  </article>
+  <article class="carte compacte">
+    <header><h2><span class="ms {% if recap.n_retard %}t-alerte{% else %}muted{% endif %}">assignment_late</span> Prêts non rendus</h2>
+      {% if recap.n_retard %}<a class="lien" href="?alerte=retard">{{ recap.n_retard }} équipement{{ recap.n_retard|pluralize }}</a>{% endif %}</header>
+    {% if recap.retards %}<ul>{% for r in recap.retards %}
+      <li><span><a class="lien mono" href="{% url 'equipement_detail' r.e.pk %}">{{ r.e.code_inventaire }}</a> {{ r.beneficiaire|default:"" }} · prévu le {{ r.aff.date_retour_prevue|date:"d/m/Y" }}</span><span class="t-alerte">+{{ r.jours }} j</span></li>
+    {% endfor %}</ul>{% else %}<p class="small muted" style="margin:0">Aucun prêt en retard.</p>{% endif %}
+  </article>
+</section>
+{% endif %}
+
 <section class="carte table-carte">
+  {% if alerte %}<p class="alerte-acces" style="margin:var(--g-sm) var(--g-md) 0">{% if alerte == "config" %}Équipements dont la configuration a changé (à voir){% else %}Équipements prêtés non rendus à la date prévue{% endif %} · <a class="lien" href="{% url 'equipement_liste' %}">Tout afficher</a></p>{% endif %}
   <form class="filtres" method="get">
+    {% if alerte %}<input type="hidden" name="alerte" value="{{ alerte }}">{% endif %}
     {% if f.q %}<input type="hidden" name="q" value="{{ f.q }}">{% endif %}
     {% if f.tri %}<input type="hidden" name="tri" value="{{ f.tri }}">{% endif %}
     <select name="categorie" onchange="this.form.submit()" aria-label="Catégorie">
@@ -79,6 +100,7 @@
   <table class="tableau">
     <thead><tr>
       <th style="width:36px"><input type="checkbox" id="tout-cocher" title="Tout sélectionner sur cette page" onchange="toutCocher(this.checked)"></th>
+      <th class="col-alerte" aria-label="Alertes"></th>
       {% for c in colonnes %}<th>{% if c.triable %}<a class="tri {{ c.sens }}" href="{{ c.url }}">{{ c.libelle }}<span class="ms ms-sm">{% if c.sens == 'asc' %}arrow_upward{% elif c.sens == 'desc' %}arrow_downward{% else %}unfold_more{% endif %}</span></a>{% else %}{{ c.libelle }}{% endif %}</th>{% endfor %}
       <th class="col-outils"><button type="button" class="outil-colonnes" title="Colonnes affichées" aria-label="Colonnes affichées" aria-controls="menu-colonnes"
         onclick="var m=document.getElementById('menu-colonnes'); m.open=!m.open"><span class="ms ms-sm">view_column</span></button></th></tr></thead>
@@ -86,6 +108,7 @@
     {% for e in page_obj %}
       <tr data-href="{% url 'equipement_detail' e.pk %}">
         <td><input type="checkbox" class="selection" name="ids" value="{{ e.pk }}" form="form-lot" onchange="majSelection()"></td>
+        <td class="col-alerte">{% if e.alerte_config %}<a href="{% url 'equipement_detail' e.pk %}#changements" title="Configuration matérielle ou logicielle modifiée : à voir"><span class="ms t-alerte">warning</span></a>{% endif %}{% if e.alerte_retard %}<span class="ms t-alerte" title="Prêt non rendu à la date prévue">assignment_late</span>{% endif %}</td>
         {% for c in colonnes %}{% include "gestion/_cellule_equipement.html" with cle=c.cle %}{% endfor %}
         <td><a class="lien" href="{% url 'equipement_detail' e.pk %}">Ouvrir</a></td>
       </tr>

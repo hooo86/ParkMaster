@@ -375,3 +375,41 @@ class AlerteSupervision(models.Model):
     @property
     def ouverte(self):
         return self.date_fin is None
+
+
+class ChangementConfiguration(models.Model):
+    """Différence entre deux inventaires successifs d'un poste : matériel (processeur, mémoire, disques, système…)
+    ou logiciels (installés, retirés, mis à jour). Reste « à voir » tant qu'un technicien ne l'a pas pris en compte."""
+    agent = models.ForeignKey(Agent, on_delete=models.CASCADE, related_name="changements")
+    equipement = models.ForeignKey("inventaire.Equipement", null=True, blank=True, on_delete=models.SET_NULL,
+                                   related_name="changements_config")
+    date = models.DateTimeField("détecté le", default=timezone.now, db_index=True)
+    materiel = models.JSONField("matériel", default=list, blank=True,
+                                help_text='[{"champ": "Mémoire", "avant": "8 Go", "apres": "16 Go"}]')
+    logiciels_ajoutes = models.JSONField("logiciels installés", default=list, blank=True)
+    logiciels_retires = models.JSONField("logiciels retirés", default=list, blank=True)
+    logiciels_maj = models.JSONField("logiciels mis à jour", default=list, blank=True,
+                                     help_text='[{"nom": "Firefox", "avant": "120", "apres": "121"}]')
+    vu_le = models.DateTimeField("vu le", null=True, blank=True, db_index=True)
+    vu_par = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL,
+                               related_name="+")
+
+    class Meta:
+        verbose_name = "changement de configuration"
+        verbose_name_plural = "changements de configuration"
+        ordering = ["-date"]
+
+    def __str__(self):
+        return f"{self.agent} – {self.resume()}"
+
+    def resume(self):
+        parties = []
+        if self.materiel:
+            parties.append("matériel : " + ", ".join(m["champ"] for m in self.materiel))
+        if self.logiciels_ajoutes:
+            parties.append(f"{len(self.logiciels_ajoutes)} logiciel(s) installé(s)")
+        if self.logiciels_retires:
+            parties.append(f"{len(self.logiciels_retires)} retiré(s)")
+        if self.logiciels_maj:
+            parties.append(f"{len(self.logiciels_maj)} mis à jour")
+        return " · ".join(parties) or "—"

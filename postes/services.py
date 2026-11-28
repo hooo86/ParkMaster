@@ -326,6 +326,8 @@ def enregistrer_inventaire(agent, inv):
     logiciels = [l for l in (inv.get("logiciels") or [])[:3000] if isinstance(l, dict) and l.get("nom")]
     maintenant = timezone.now()
     with transaction.atomic():
+        if agent.date_inventaire:  # pas au tout premier inventaire : rien à comparer
+            detecter_changements(agent, agent.inventaire or {}, materiel, logiciels, maintenant)
         Agent.objects.filter(pk=agent.pk).update(inventaire=materiel, date_inventaire=maintenant,
                                                  inventaire_demande=False)
         agent.inventaire, agent.date_inventaire, agent.inventaire_demande = materiel, maintenant, False
@@ -336,6 +338,66 @@ def enregistrer_inventaire(agent, inv):
         if agent.equipement_id:
             _maj_equipement(agent, materiel)
             _rapprocher_logiciels(agent)
+
+
+# Caractéristiques matérielles surveillées : (clé de l'inventaire, libellé, mise en forme)
+def _go(v):
+    return f"{v} Go" if v not in (None, "") else ""
+
+
+def _disques(v):
+    return " + ".join(sorted(f"{d.get('modele') or 'disque'} {d.get('taille_go')} Go".strip()
+                             for d in v or [] if isinstance(d, dict) and d.get("taille_go")))
+
+
+def _cartes(v):
+    # cartes réseau par adresse MAC (les IP changent trop souvent pour être un « changement de configuration »)
+    return ", ".join(sorted({str(c.get("mac")).upper() for c in v or [] if isinstance(c, dict) and c.get("mac")}))
+
+
+MATERIEL_SURVEILLE = [
+    ("processeur", "Processeur", str), ("ram_go", "Mémoire", _go), ("disques", "Stockage", _disques),
+    ("os", "Système", str), ("bios", "BIOS", str), ("numero_serie", "N° de série", str),
+    ("fabricant", "Fabricant", str), ("modele", "Modèle", str), ("architecture", "Architecture", str),
+    ("reseau", "Cartes réseau", _cartes),
+]
+
+
+def detecter_changements(agent, ancien, nouveau, logiciels, date=None):
+    """Compare deux inventaires et enregistre un ChangementConfiguration s'il y a une différence."""
+    from .models import ChangementConfiguration
+    materiel = []
+    for cle, libelle, forme in MATERIEL_SURVEILLE:
+        if cle not in nouveau or cle not in ancien:
+            continue  # information non remontée par l'un des deux inventaires : pas un changement
+        avant, apres = (forme(ancien.get(cle)) or "").strip(), (forme(nouveau.get(cle)) or "").strip()
+        if avant != apres:
+            materiel.append({"champ": libelle, "avant": avant or "—", "apres": apres or "—"})
+    avant_log = {n.lower(): (n, v) for n, v in agent.logiciels_detectes.values_list("nom", "version")}
+    apres_log = {}
+    for l in logiciels:
+        nom = _texte(l["nom"], 255)
+        apres_log[nom.lower()] = (nom, _texte(l.get("version"), 100))
+    ajoutes = sorted(f"{n} {v}".strip() for k, (n, v) in apres_log.items() if k not in avant_log)
+    retires = sorted(f"{n} {v}".strip() for k, (n, v) in avant_log.items() if k not in apres_log)
+    maj = sorted(({"nom": n, "avant": avant_log[k][1], "apres": v} for k, (n, v) in apres_log.items()
+                  if k in avant_log and avant_log[k][1] != v), key=lambda x: x["nom"].lower())
+    if not (materiel or ajoutes or retires or maj):
+        return None
+    date = date or timezone.now()
+    # De simples mises à jour de version (navigateurs, antivirus…) arrivent presque chaque jour : elles sont
+    # gardées dans l'historique mais ne déclenchent pas d'alerte (déjà « vues »).
+    alerte = bool(materiel or ajoutes or retires)
+    return ChangementConfiguration.objects.create(
+        agent=agent, equipement_id=agent.equipement_id, date=date, materiel=materiel,
+        logiciels_ajoutes=ajoutes[:500], logiciels_retires=retires[:500], logiciels_maj=maj[:500],
+        vu_le=None if alerte else date)
+
+
+def demander_actualisation(agent, user=None):
+    """Inventaire complet immédiat (au prochain contact du poste, ≤ intervalle de l'agent)."""
+    Agent.objects.filter(pk=agent.pk).update(inventaire_demande=True)
+    return creer_tache(agent, Tache.Type.INVENTAIRE, user=user)
 
 
 def _maj_equipement(agent, materiel):

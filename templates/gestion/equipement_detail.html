@@ -7,7 +7,9 @@
   <div class="bandeau-gauche">
     <div class="bandeau-icone"><span class="ms">{{ e.icone }}</span></div>
     <div>
-      <div style="display:flex;align-items:center;gap:var(--g-sm)"><span class="code">{{ e.code_inventaire }}</span><span class="chip chip-{{ e.chip }}">{{ e.statut_libelle }}</span></div>
+      <div style="display:flex;align-items:center;gap:var(--g-sm)"><span class="code">{{ e.code_inventaire }}</span><span class="chip chip-{{ e.chip }}">{{ e.statut_libelle }}</span>
+        {% if nb_changements_non_vus %}<a href="#changements" class="alerte-icone" title="{{ nb_changements_non_vus }} changement(s) de configuration à voir"><span class="ms">warning</span>Configuration modifiée</a>{% endif %}
+        {% if pret_retard %}<span class="alerte-icone retard" title="Prêt non rendu à la date prévue ({{ aff.date_retour_prevue|date:'d/m/Y' }})"><span class="ms">assignment_late</span>Retour en retard de {{ jours_retard }} j</span>{% endif %}</div>
       <h1>{% if e.modele %}{{ e.modele }}{% else %}{{ e.categorie }}{% endif %}</h1>
       <div class="muted">{{ e.categorie }} · {{ e.entite.nom }}{% if e.localisation %} — {{ e.localisation }}{% endif %}</div>
     </div>
@@ -27,7 +29,29 @@
   <div class="c8" style="display:flex;flex-direction:column;gap:var(--g-lg)">
     <article class="carte">
       {% if config %}
-      <header><h2><span class="ms t-primaire">memory</span> Configuration matérielle</h2><a class="lien" href="{{ url_modifier }}">Modifier</a></header>
+      <header><h2><span class="ms t-primaire">memory</span> Configuration matérielle</h2>
+        <div style="display:flex;gap:12px;align-items:center">
+          {% if peut_actualiser %}<form method="post" action="{% url 'equipement_actualiser' e.pk %}">{% csrf_token %}
+            <button class="btn" {% if actualisation %}disabled{% endif %} title="Demande au poste un inventaire complet (processeur, mémoire, stockage, logiciels)"><span class="ms">sync</span>Actualiser</button></form>{% endif %}
+          <a class="lien" href="{{ url_modifier }}">Modifier</a></div></header>
+      {% if actualisation %}
+      <p class="actualisation" id="actualisation" data-url="{% url 'equipement_actualisation_etat' e.pk %}" data-date="{{ agent.date_inventaire.isoformat|default:'' }}">
+        <span class="ms tourne">progress_activity</span><span>Actualisation demandée {{ actualisation.date_creation|naturaltime }} — <b id="actualisation-statut">{{ actualisation.get_statut_display|lower }}</b>.
+        La fiche se mettra à jour toute seule dès que le poste aura répondu{% if not agent.en_ligne %} (le poste est hors ligne : ce sera à sa prochaine connexion){% endif %}.</span></p>
+      <script>
+        (function () {
+          var p = document.getElementById("actualisation");
+          function verifier() {
+            fetch(p.dataset.url, {credentials: "same-origin"}).then(function (r) { return r.json(); }).then(function (d) {
+              document.getElementById("actualisation-statut").textContent = (d.statut || "").toLowerCase();
+              if (!d.en_cours || (d.date_inventaire && d.date_inventaire !== p.dataset.date)) { location.reload(); return; }
+              setTimeout(verifier, 10000);
+            }).catch(function () { setTimeout(verifier, 30000); });
+          }
+          setTimeout(verifier, 10000);
+        })();
+      </script>
+      {% elif agent and agent.date_inventaire %}<p class="small muted" style="margin:0">Relevée par l'agent {{ agent.date_inventaire|naturaltime }}.</p>{% endif %}
       <dl class="specs">{% for k, v in config %}<div><dt>{{ k }}</dt><dd{% if v == "—" %} class="muted"{% endif %}>{{ v }}</dd></div>{% endfor %}</dl>
       {% if config_vide %}<p class="small muted" style="margin:0">Configuration non renseignée : saisissez-la (Modifier) ou installez l'agent ParcMaster sur le poste pour qu'elle se remplisse seule.</p>{% endif %}
       {% if specs %}<h3 class="small muted" style="margin:var(--g-sm) 0 0;font-family:var(--f-body);font-weight:600;text-transform:uppercase;letter-spacing:.3px">Autres informations</h3>
@@ -38,6 +62,24 @@
       {% else %}<p class="vide">Aucune caractéristique renseignée.</p>{% endif %}
       {% endif %}
     </article>
+
+    {% if changements %}
+    <article class="carte" id="changements">
+      <header><h2><span class="ms {% if nb_changements_non_vus %}t-alerte{% else %}t-primaire{% endif %}">{% if nb_changements_non_vus %}warning{% else %}change_history{% endif %}</span> Changements de configuration</h2>
+        {% if nb_changements_non_vus %}<form method="post" action="{% url 'equipement_changements_vus' e.pk %}">{% csrf_token %}<button class="btn"><span class="ms">done_all</span>Marquer comme vu</button></form>{% endif %}</header>
+      <ul class="changements">
+      {% for c in changements %}
+        <li class="{% if not c.vu_le %}non-vu{% endif %}">
+          <div class="changement-entete"><b>{{ c.date|date:"d/m/Y H:i" }}</b>{% if not c.vu_le %}<span class="chip chip-alerte">À voir</span>{% elif c.vu_par %}<span class="small muted">vu par {{ c.vu_par }}</span>{% endif %}</div>
+          {% for m in c.materiel %}<div class="changement-ligne"><span class="ms ms-sm t-alerte">memory</span><b>{{ m.champ }}</b> : <s class="muted">{{ m.avant }}</s> → {{ m.apres }}</div>{% endfor %}
+          {% if c.logiciels_ajoutes %}<div class="changement-ligne"><span class="ms ms-sm t-succes">add_circle</span><b>Installé{{ c.logiciels_ajoutes|length|pluralize }}</b> : {{ c.logiciels_ajoutes|join:", " }}</div>{% endif %}
+          {% if c.logiciels_retires %}<div class="changement-ligne"><span class="ms ms-sm t-alerte">remove_circle</span><b>Retiré{{ c.logiciels_retires|length|pluralize }}</b> : {{ c.logiciels_retires|join:", " }}</div>{% endif %}
+          {% if c.logiciels_maj %}<div class="changement-ligne small muted"><span class="ms ms-sm">update</span>Mis à jour : {% for l in c.logiciels_maj %}{{ l.nom }} {{ l.avant }} → {{ l.apres }}{% if not forloop.last %}, {% endif %}{% endfor %}</div>{% endif %}
+        </li>
+      {% endfor %}
+      </ul>
+    </article>
+    {% endif %}
 
     {% if not agent and fusion_poste_possible %}
     <article class="carte compacte">
@@ -115,9 +157,9 @@
           {% if aff %}<input type="hidden" name="reaffecter" value="1">{% endif %}
           <label>Bénéficiaire<input type="text" name="beneficiaire" list="liste-utilisateurs" required placeholder="Nom ou identifiant…" autocomplete="off"></label>
           <div class="grille" style="grid-template-columns:1fr 1fr;gap:var(--g-sm)">
-            <label>Type<select name="type" onchange="this.form.querySelector('.retour').hidden = this.value !== 'PROVISOIRE'">
+            <label>Type<select name="type" data-natif onchange="var r = this.form.querySelector('.retour'); r.hidden = this.value !== 'PROVISOIRE'; r.querySelector('input').required = !r.hidden">
               <option value="DEFINITIVE">Définitive</option><option value="PROVISOIRE">Provisoire (prêt)</option></select></label>
-            <label class="retour" hidden>Retour prévu<input type="date" name="date_retour"></label>
+            <label class="retour" hidden>Date de retour prévue <span class="t-alerte">*</span><input type="date" name="date_retour" min="{% now 'Y-m-d' %}" title="Obligatoire pour un prêt : une alerte est envoyée si l'équipement n'est pas rendu à cette date"></label>
           </div>
           <label>Motif<input type="text" name="motif" placeholder="facultatif"></label>
           <button class="btn btn-primaire"><span class="ms">assignment_ind</span>{% if aff %}Réaffecter{% else %}Affecter{% endif %}</button>
@@ -129,9 +171,9 @@
           {% if aff %}<input type="hidden" name="reaffecter" value="1">{% endif %}
           <label>Bénéficiaire<input type="text" name="beneficiaire" list="liste-utilisateurs" required placeholder="Nom ou identifiant…" autocomplete="off"></label>
           <div class="grille" style="grid-template-columns:1fr 1fr;gap:var(--g-sm)">
-            <label>Type<select name="type" onchange="this.form.querySelector('.retour').hidden = this.value !== 'PROVISOIRE'">
+            <label>Type<select name="type" data-natif onchange="var r = this.form.querySelector('.retour'); r.hidden = this.value !== 'PROVISOIRE'; r.querySelector('input').required = !r.hidden">
               <option value="DEFINITIVE">Définitive</option><option value="PROVISOIRE">Provisoire (prêt)</option></select></label>
-            <label class="retour" hidden>Retour prévu<input type="date" name="date_retour"></label>
+            <label class="retour" hidden>Date de retour prévue <span class="t-alerte">*</span><input type="date" name="date_retour" min="{% now 'Y-m-d' %}" title="Obligatoire pour un prêt : une alerte est envoyée si l'équipement n'est pas rendu à cette date"></label>
           </div>
           <label>Motif<input type="text" name="motif" placeholder="facultatif"></label>
           <button class="btn btn-primaire"><span class="ms">assignment_ind</span>{% if aff %}Réaffecter{% else %}Affecter{% endif %}</button>

@@ -4,9 +4,11 @@ import math
 from collections import OrderedDict
 from datetime import timedelta
 
+from django.contrib import messages
+from django.views.decorators.http import require_POST
 from django.contrib.auth import get_user_model
 from django.core.paginator import Paginator
-from django.db.models import Count, F, Q, Sum
+from django.db.models import Count, Exists, F, OuterRef, Q, Sum
 from django.http import HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
@@ -298,6 +300,11 @@ def equipement_liste(request):
     if g.get("garantie"):
         jours = int(g["garantie"]) if g["garantie"].isdigit() else 30
         qs = qs.filter(fin_garantie__range=(aujourd_hui, aujourd_hui + timedelta(days=jours)))
+    config_non_vue, pret_en_retard = _filtres_alertes(aujourd_hui)
+    if g.get("alerte") == "config":
+        qs = qs.filter(Exists(config_non_vue))
+    elif g.get("alerte") == "retard":
+        qs = qs.filter(Exists(pret_en_retard))
     q = g.get("q", "").strip()
     if q:
         qs = qs.filter(Q(code_inventaire__icontains=q) | Q(numero_serie__icontains=q) | Q(hostname__icontains=q) |
@@ -314,7 +321,8 @@ def equipement_liste(request):
     if g.get("export") == "csv":
         return _export_csv(qs)
 
-    page = Paginator(qs, 25).get_page(g.get("page"))
+    page = Paginator(qs.annotate(alerte_config=Exists(config_non_vue), alerte_retard=Exists(pret_en_retard)), 25
+                     ).get_page(g.get("page"))
     benef = _beneficiaires([e.pk for e in page])
     for e in page:
         _annoter_statut(e)
@@ -341,9 +349,11 @@ def equipement_liste(request):
         colonnes.append({"cle": c, "libelle": libelle, "triable": bool(champ), "sens": sens,
                          "url": f"?{params_sans_tri.urlencode()}{'&' if params_sans_tri else ''}tri={prochain}"})
     from comptes.models import Utilisateur
+    recap = _recap_alertes(base, aujourd_hui, config_non_vue, pret_en_retard)
     return render(request, "gestion/equipement_liste.html", {
+        "recap": recap, "alerte": g.get("alerte", ""),
         "colonnes": colonnes, "toutes_colonnes": [(k, v[0], k in choisies) for k, v in COLONNES_INVENTAIRE.items()],
-        "nb_colonnes": len(colonnes) + 2, "etats": Equipement.Etat.choices,
+        "nb_colonnes": len(colonnes) + 3, "etats": Equipement.Etat.choices,
         "statuts_lot": [(v, l) for v, l in S.choices if v in (S.EN_STOCK, S.EN_REPARATION, S.EN_PANNE)],
         "entites_lot": _entites_arbre(user), "utilisateurs_actifs": Utilisateur.objects.filter(is_active=True)
         .only("username", "first_name", "last_name").order_by("last_name", "first_name")[:3000],
@@ -351,6 +361,37 @@ def equipement_liste(request):
         "familles": _familles_et_categories(user), "choix_cat": choix_cat or (f"f-{famille}" if famille else ""), "entites": _entites_arbre(user),
         "statuts": S.choices, "f": g, "statuts_choisis": statuts, "params": params.urlencode(), "page": "equipements",
         "url_ajout": admin_url("inventaire_equipement_add")})
+
+
+def _filtres_alertes(aujourd_hui):
+    """Sous-requêtes (OuterRef = équipement) : changement de configuration à voir, prêt non rendu à temps."""
+    from operations.models import AffectationEquipement, Nature
+    from postes.models import ChangementConfiguration
+    config = ChangementConfiguration.objects.filter(equipement=OuterRef("pk"), vu_le__isnull=True)
+    retard = AffectationEquipement.objects.filter(
+        equipement=OuterRef("pk"), actif=True, affectation__type=Nature.PROVISOIRE,
+        affectation__statut=Affectation.Statut.ACTIVE, affectation__date_retour_prevue__lt=aujourd_hui)
+    return config, retard
+
+
+def _recap_alertes(base, aujourd_hui, config_non_vue, pret_en_retard):
+    """Widget de la liste : équipements dont la configuration a changé, prêts en retard."""
+    from operations.models import AffectationEquipement, Nature
+    from postes.models import ChangementConfiguration
+    actifs = base.exclude(statut=S.REFORME)
+    n_config = actifs.filter(Exists(config_non_vue)).count()
+    n_retard = actifs.filter(Exists(pret_en_retard)).count()
+    derniers = (ChangementConfiguration.objects.filter(vu_le__isnull=True, equipement__in=actifs)
+                .select_related("equipement").order_by("-date")[:5])
+    retards = []
+    for l in (AffectationEquipement.objects.filter(
+            equipement__in=actifs, actif=True, affectation__type=Nature.PROVISOIRE,
+            affectation__statut=Affectation.Statut.ACTIVE, affectation__date_retour_prevue__lt=aujourd_hui)
+            .select_related("equipement", "affectation").order_by("affectation__date_retour_prevue")[:5]):
+        b = l.affectation.lignes_beneficiaires.order_by("-principal").first()
+        retards.append({"e": l.equipement, "aff": l.affectation, "beneficiaire": b.nom if b else "",
+                        "jours": (aujourd_hui - l.affectation.date_retour_prevue).days})
+    return {"n_config": n_config, "n_retard": n_retard, "derniers": derniers, "retards": retards}
 
 
 NBSP = chr(0xA0)
@@ -454,7 +495,19 @@ def equipement_detail(request, pk):
         mois = (aujourd_hui.year - e.date_acquisition.year) * 12 + aujourd_hui.month - e.date_acquisition.month
         amort = {"pct": max(0, min(100, round(100 * mois / AMORTISSEMENT_MOIS))),
                  "fin": e.date_acquisition.replace(day=1) + timedelta(days=round(AMORTISSEMENT_MOIS * 30.44))}
+    from postes.models import ChangementConfiguration, Tache
+    changements = list(ChangementConfiguration.objects.filter(equipement=e).order_by("-date")[:8])
+    actualisation = None
+    if agent:
+        t = agent.taches.filter(type=Tache.Type.INVENTAIRE).order_by("-date_creation").first()
+        if t and t.statut in Tache.STATUTS_OUVERTS:
+            actualisation = t
     return render(request, "gestion/equipement_detail.html", {
+        "changements": changements, "nb_changements_non_vus": sum(1 for c in changements if not c.vu_le),
+        "actualisation": actualisation, "peut_actualiser": bool(agent and agent.statut == "ACTIF"
+                                                               and peut_acceder_poste(request.user)),
+        "pret_retard": aff.en_retard if aff else False,
+        "jours_retard": (aujourd_hui - aff.date_retour_prevue).days if aff and aff.en_retard else 0,
         "fusion_poste_possible": bool(e.categorie.famille in (Famille.POSTE, Famille.SERVEUR)
                                       and e.statut != Equipement.Statut.REFORME and peut_acceder_poste(request.user)),
         "acces_distant_possible": bool(agent and agent.os == "WINDOWS" and agent.statut == "ACTIF"
@@ -665,6 +718,48 @@ def equipement_transferer(request, pk):
         "e": e, "entites": entites, "utilisateurs": utilisateurs,
         "chemins": {str(x.pk): x.chemin for x in entites}, "etats": Equipement.Etat.choices,
         "aujourd_hui": timezone.localdate(), "saisie": saisie, "page": "equipements"})
+
+
+@gestion_requise
+@require_POST
+def equipement_actualiser(request, pk):
+    """Demande à l'agent du poste un inventaire complet (processeur, mémoire, stockage, logiciels) tout de suite."""
+    from postes.services import demander_actualisation
+    e = get_object_or_404(_equipements(request.user), pk=pk)
+    agent = getattr(e, "agent", None) if hasattr(e, "agent") else None
+    if not agent or agent.statut != "ACTIF" or not peut_acceder_poste(request.user):
+        messages.error(request, "Aucun poste supervisé actif n'est lié à cet équipement.")
+    else:
+        demander_actualisation(agent, request.user)
+        messages.success(request, "Actualisation demandée : la fiche se mettra à jour dès que le poste aura "
+                                  "envoyé son inventaire (au plus quelques minutes, poste allumé).")
+    return redirect("equipement_detail", pk=e.pk)
+
+
+@gestion_requise
+def equipement_actualisation_etat(request, pk):
+    """Suivi de l'actualisation (interrogé par la fiche toutes les 10 s)."""
+    from django.http import JsonResponse
+    from postes.models import Tache
+    e = get_object_or_404(_equipements(request.user), pk=pk)
+    agent = getattr(e, "agent", None) if hasattr(e, "agent") else None
+    if not agent:
+        return JsonResponse({"en_cours": False})
+    t = agent.taches.filter(type=Tache.Type.INVENTAIRE).order_by("-date_creation").first()
+    return JsonResponse({"en_cours": bool(t and t.statut in Tache.STATUTS_OUVERTS),
+                         "statut": t.get_statut_display() if t else "",
+                         "date_inventaire": agent.date_inventaire.isoformat() if agent.date_inventaire else None})
+
+
+@gestion_requise
+@require_POST
+def equipement_changements_vus(request, pk):
+    from postes.models import ChangementConfiguration
+    e = get_object_or_404(_equipements(request.user), pk=pk)
+    n = ChangementConfiguration.objects.filter(equipement=e, vu_le__isnull=True).update(
+        vu_le=timezone.now(), vu_par=request.user)
+    messages.success(request, f"{n} changement(s) de configuration marqué(s) comme vu(s).")
+    return redirect("equipement_detail", pk=e.pk)
 
 
 @gestion_requise
