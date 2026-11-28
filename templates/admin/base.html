@@ -60,6 +60,7 @@
   <footer id="footer">{% block footer %}{% endblock %}</footer>
 </div>
 {% if pm_shell and not is_popup %}</div></div>{% endif %}
+<script src="{% static 'js/listes.js' %}?v={{ static_v }}" defer></script>
 <script src="{% static 'js/lignes.js' %}?v={{ static_v }}" defer></script>
 {% block extrabody %}{% endblock extrabody %}
 </body>

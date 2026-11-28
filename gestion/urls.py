@@ -3,7 +3,7 @@ from django.urls import path
 
 from comptes import views as ad_views
 from glpi import views as glpi_views
-from postes import acces, telechargement
+from postes import acces, fusion, telechargement
 
 from . import views
 
@@ -25,6 +25,9 @@ urlpatterns = [
     path("import-glpi/<int:pk>/", glpi_views.detail, name="glpi_import_detail"),
     path("postes/installer-agent/", telechargement.page, name="agent_telechargement"),
     path("postes/<int:pk>/prendre-la-main/", acces.prendre_la_main, name="postes_prendre_la_main"),
+    path("postes/<int:pk>/fusionner/", fusion.choisir_equipement, name="postes_fusion_equipement"),
+    path("postes/<int:pk>/fusionner/<int:equipement_pk>/", fusion.fusionner, name="postes_fusionner"),
+    path("equipements/<int:pk>/fusionner-poste/", fusion.choisir_poste, name="equipement_fusion_poste"),
     path("postes/<int:pk>/bureau-a-distance/", acces.bureau_a_distance, name="postes_bureau_a_distance"),
     path("postes/Installer-Lanceur-ParcMaster.ps1", acces.lanceur, name="postes_lanceur"),
     path("postes/Installer-Lanceur-ParcMaster.cmd", acces.lanceur_cmd, name="postes_lanceur_cmd"),

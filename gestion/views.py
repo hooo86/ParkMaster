@@ -455,6 +455,8 @@ def equipement_detail(request, pk):
         amort = {"pct": max(0, min(100, round(100 * mois / AMORTISSEMENT_MOIS))),
                  "fin": e.date_acquisition.replace(day=1) + timedelta(days=round(AMORTISSEMENT_MOIS * 30.44))}
     return render(request, "gestion/equipement_detail.html", {
+        "fusion_poste_possible": bool(e.categorie.famille in (Famille.POSTE, Famille.SERVEUR)
+                                      and e.statut != Equipement.Statut.REFORME and peut_acceder_poste(request.user)),
         "acces_distant_possible": bool(agent and agent.os == "WINDOWS" and agent.statut == "ACTIF"
                                        and peut_acceder_poste(request.user)),
         "e": e, "specs": specs, "agent": agent, "logiciels": lignes_logiciels, "nb_licences": len(avec_licence),

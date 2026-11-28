@@ -1,0 +1,174 @@
+"""Fusion d'un poste supervisé (agent) avec un équipement saisi dans l'inventaire.
+
+Quand le rattachement automatique échoue (n° de série « bouche-trou », poste renommé, MAC inconnue…), le technicien
+choisit l'équipement, compare champ par champ les valeurs de l'inventaire et celles remontées par l'agent, garde
+les bonnes, puis lie les deux. Un équipement déjà lié à un autre poste en est détaché ; l'historique de
+l'équipement et le journal d'audit gardent la trace de la fusion.
+"""
+from django.contrib import messages
+from django.core.exceptions import PermissionDenied
+from django.db import transaction
+from django.db.models import Q
+from django.shortcuts import get_object_or_404, redirect, render
+
+from core.permissions import filtrer_perimetre, gestion_requise
+from inventaire.models import Equipement, Famille, HistoriqueEquipement
+from . import services
+from .acces import peut_acceder
+from .models import Agent
+
+# (clé, libellé) des champs comparés ; les 4 derniers vont dans la configuration matérielle (caractéristiques)
+CHAMPS = [("numero_serie", "N° de série"), ("hostname", "Nom d'hôte"), ("adresse_ip", "Adresse IP"),
+          ("adresse_mac", "Adresse MAC"), ("CPU", "Processeur"), ("RAM", "Mémoire"), ("Disque", "Disque"),
+          ("OS", "Système")]
+CARACTERISTIQUES = {"CPU", "RAM", "Disque", "OS"}
+
+
+def valeurs_poste(agent):
+    """Valeurs connues par l'agent, sous la forme de l'inventaire."""
+    inv = agent.inventaire or {}
+    cartes = [c for c in inv.get("reseau") or [] if isinstance(c, dict) and c.get("mac")]
+    disques = [d for d in inv.get("disques") or [] if isinstance(d, dict) and d.get("taille_go")]
+    serie = agent.numero_serie or str(inv.get("numero_serie") or "")
+    return {
+        "numero_serie": serie.strip() if services.serie_exploitable(serie) else "",
+        "hostname": agent.hostname or "",
+        "adresse_ip": str(agent.adresse_ip or ""),
+        "adresse_mac": str(cartes[0]["mac"])[:17] if cartes else "",
+        "CPU": str(inv.get("processeur") or ""),
+        "RAM": f"{inv['ram_go']} Go" if inv.get("ram_go") else "",
+        "Disque": " + ".join(f"{d['taille_go']} Go" for d in disques),
+        "OS": str(inv.get("os") or agent.os_version or ""),
+    }
+
+
+def valeurs_equipement(e):
+    carac = e.caracteristiques or {}
+    return {cle: str((carac.get(cle) if cle in CARACTERISTIQUES else getattr(e, cle)) or "") for cle, _ in CHAMPS}
+
+
+def _verifier(request):
+    if not peut_acceder(request.user):
+        raise PermissionDenied
+
+
+def _agents(user):
+    qs = Agent.objects.exclude(statut=Agent.Statut.REVOQUE).select_related("entite", "equipement")
+    return qs if user.est_super_admin else filtrer_perimetre(qs, user)
+
+
+def _equipements(user):
+    qs = (Equipement.objects.filter(categorie__famille__in=[Famille.POSTE, Famille.SERVEUR])
+          .exclude(statut=Equipement.Statut.REFORME).select_related("entite", "categorie", "modele__marque"))
+    return qs if user.est_super_admin else filtrer_perimetre(qs, user)
+
+
+def _score(v_poste, e):
+    """Ressemblance entre un poste et un équipement : sert à proposer les meilleurs candidats en premier."""
+    s = 0
+    if v_poste["numero_serie"] and (e.numero_serie or "").strip().lower() == v_poste["numero_serie"].lower():
+        s += 100
+    if v_poste["adresse_mac"] and (e.adresse_mac or "").lower() == v_poste["adresse_mac"].lower():
+        s += 60
+    h, eh = v_poste["hostname"].lower(), (e.hostname or "").lower()
+    if h and eh == h:
+        s += 50
+    elif h and eh and (h in eh or eh in h):
+        s += 20
+    if v_poste["adresse_ip"] and str(e.adresse_ip or "") == v_poste["adresse_ip"]:
+        s += 15
+    return s
+
+
+@gestion_requise
+def choisir_equipement(request, pk):
+    """Étape 1 depuis un poste : choix de l'équipement (meilleurs candidats d'abord, recherche libre)."""
+    _verifier(request)
+    agent = get_object_or_404(_agents(request.user), pk=pk)
+    v = valeurs_poste(agent)
+    q = (request.GET.get("q") or "").strip()
+    qs = _equipements(request.user)
+    if q:
+        qs = qs.filter(Q(code_inventaire__icontains=q) | Q(numero_serie__icontains=q) | Q(hostname__icontains=q)
+                       | Q(modele__reference__icontains=q) | Q(modele__marque__nom__icontains=q)
+                       | Q(entite__nom__icontains=q))
+        candidats = list(qs[:60])
+    else:
+        filtre = Q(pk__in=[])
+        if v["numero_serie"]:
+            filtre |= Q(numero_serie__iexact=v["numero_serie"])
+        if v["adresse_mac"]:
+            filtre |= Q(adresse_mac__iexact=v["adresse_mac"])
+        if v["hostname"]:
+            filtre |= Q(hostname__icontains=v["hostname"])
+        if v["adresse_ip"]:
+            filtre |= Q(adresse_ip=v["adresse_ip"])
+        candidats = list(qs.filter(filtre)[:30])
+        if agent.entite_id:  # puis les postes de la même entité qui ne sont pas encore supervisés
+            deja = {e.pk for e in candidats}
+            candidats += [e for e in qs.filter(entite=agent.entite, agent__isnull=True)[:40] if e.pk not in deja]
+    lignes = sorted(((e, _score(v, e)) for e in candidats), key=lambda x: -x[1])
+    return render(request, "postes/fusion_choix.html", {"agent": agent, "valeurs": v, "lignes": lignes, "q": q,
+                                                         "sens": "equipement"})
+
+
+@gestion_requise
+def choisir_poste(request, pk):
+    """Étape 1 depuis un équipement : choix du poste supervisé (non lié en priorité)."""
+    _verifier(request)
+    e = get_object_or_404(_equipements(request.user), pk=pk)
+    q = (request.GET.get("q") or "").strip()
+    qs = _agents(request.user)
+    if q:
+        qs = qs.filter(Q(hostname__icontains=q) | Q(numero_serie__icontains=q) | Q(utilisateur_connecte__icontains=q))
+    agents = list(qs.order_by("equipement_id", "hostname")[:200])
+    lignes = sorted(((a, _score(valeurs_poste(a), e) + (5 if not a.equipement_id else 0)) for a in agents),
+                    key=lambda x: -x[1])[:60]
+    return render(request, "postes/fusion_choix.html", {"equipement": e, "lignes": lignes, "q": q, "sens": "poste"})
+
+
+@gestion_requise
+def fusionner(request, pk, equipement_pk):
+    """Étape 2 : comparaison champ par champ puis fusion."""
+    _verifier(request)
+    agent = get_object_or_404(_agents(request.user), pk=pk)
+    e = get_object_or_404(_equipements(request.user), pk=equipement_pk)
+    vp, ve = valeurs_poste(agent), valeurs_equipement(e)
+    autre_agent = Agent.objects.filter(equipement=e).exclude(pk=agent.pk).first()
+    if request.method == "POST":
+        with transaction.atomic():
+            avant = dict(ve)
+            carac = dict(e.caracteristiques or {})
+            for cle, _ in CHAMPS:
+                if request.POST.get(f"choix_{cle}") != "poste" or not vp[cle]:
+                    continue
+                if cle in CARACTERISTIQUES:
+                    carac[cle] = vp[cle]
+                else:
+                    setattr(e, cle, vp[cle] or None if cle == "adresse_ip" else vp[cle])
+            e.caracteristiques = carac
+            e.save()
+            if autre_agent:  # un équipement ne peut être lié qu'à un seul poste supervisé
+                Agent.objects.filter(pk=autre_agent.pk).update(equipement=None)
+            agent.equipement, agent.entite = e, e.entite
+            agent.save(update_fields=["equipement", "entite", "updated_at"])
+            apres = valeurs_equipement(e)
+            HistoriqueEquipement.objects.create(
+                equipement=e, type_evenement=HistoriqueEquipement.Type.MODIFICATION, utilisateur=request.user,
+                description=f"Fusionné avec le poste supervisé {agent.hostname}"
+                            + (f" (détaché de {autre_agent.hostname})" if autre_agent else ""),
+                donnees_avant={k: v for k, v in avant.items() if apres.get(k) != v},
+                donnees_apres={k: v for k, v in apres.items() if avant.get(k) != v})
+            services._rapprocher_logiciels(agent)
+        messages.success(request, f"Le poste supervisé {agent.hostname} est fusionné avec {e.code_inventaire} : "
+                                  "l'agent mettra désormais cette fiche à jour à chaque inventaire.")
+        return redirect("equipement_detail", pk=e.pk)
+    lignes = []
+    for cle, libelle in CHAMPS:
+        # par défaut : la valeur remontée par le poste (à jour) si elle existe, sinon celle de l'inventaire
+        prendre_poste = bool(vp[cle]) and (vp[cle] != ve[cle])
+        lignes.append({"cle": cle, "libelle": libelle, "equipement": ve[cle], "poste": vp[cle],
+                       "identiques": vp[cle] == ve[cle], "poste_par_defaut": prendre_poste})
+    return render(request, "postes/fusion_comparaison.html", {
+        "agent": agent, "e": e, "lignes": lignes, "autre_agent": autre_agent,
+        "change_entite": agent.entite_id and agent.entite_id != e.entite_id})

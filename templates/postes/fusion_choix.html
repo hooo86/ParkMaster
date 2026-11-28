@@ -1,0 +1,80 @@
+{% extends "gestion/base.html" %}
+{% block titre %}Fusionner{% endblock %}
+{% block contenu %}
+<section class="titre-page">
+  <div>
+    {% if sens == "equipement" %}
+    <h1>Fusionner le poste {{ agent.hostname }} avec un équipement</h1>
+    <p>Choisissez la fiche d'inventaire qui correspond à ce poste supervisé. Les plus probables sont proposées en premier
+      (n° de série, adresse MAC, nom d'hôte, IP{% if agent.entite %}, entité {{ agent.entite.nom }}{% endif %}).</p>
+    {% else %}
+    <h1>Fusionner {{ equipement.code_inventaire }} avec un poste supervisé</h1>
+    <p>Choisissez le poste (agent installé) qui correspond à cet équipement. Les postes non liés et les plus ressemblants sont proposés en premier.</p>
+    {% endif %}
+  </div>
+  <div class="actions">
+    {% if sens == "equipement" %}<a class="btn" href="{% url 'admin:postes_agent_change' agent.pk %}"><span class="ms">arrow_back</span>Fiche du poste</a>
+    {% else %}<a class="btn" href="{% url 'equipement_detail' equipement.pk %}"><span class="ms">arrow_back</span>Fiche de l'équipement</a>{% endif %}
+  </div>
+</section>
+
+{% if sens == "equipement" %}
+<section class="carte compacte">
+  <div class="small muted">Remonté par l'agent</div>
+  <div class="fusion-resume">
+    <span><b>{{ agent.hostname }}</b></span>
+    {% if valeurs.numero_serie %}<span>S/N <span class="mono">{{ valeurs.numero_serie }}</span></span>{% endif %}
+    {% if valeurs.adresse_mac %}<span>MAC <span class="mono">{{ valeurs.adresse_mac }}</span></span>{% endif %}
+    {% if valeurs.adresse_ip %}<span>IP <span class="mono">{{ valeurs.adresse_ip }}</span></span>{% endif %}
+    {% if valeurs.CPU %}<span>{{ valeurs.CPU }}</span>{% endif %}
+    {% if agent.equipement %}<span class="alerte-acces" style="margin:0">Déjà lié à {{ agent.equipement.code_inventaire }}</span>{% endif %}
+  </div>
+</section>
+{% endif %}
+
+<section class="carte table-carte">
+  <form method="get" class="filtres">
+    <span class="ms">search</span>
+    <input type="search" name="q" value="{{ q }}" placeholder="{% if sens == 'equipement' %}Code, n° de série, nom d'hôte, modèle, entité…{% else %}Nom d'hôte, n° de série, utilisateur…{% endif %}" autofocus>
+    <button class="btn">Rechercher</button>
+    {% if q %}<a class="lien" href="?">Suggestions</a>{% endif %}
+  </form>
+  <div style="overflow-x:auto">
+  <table class="tableau">
+    <thead><tr>
+      {% if sens == "equipement" %}<th>Équipement</th><th>N° de série</th><th>Nom d'hôte</th><th>Adresse MAC</th><th>Entité</th><th>Poste lié</th>
+      {% else %}<th>Poste supervisé</th><th>N° de série</th><th>Adresse IP</th><th>Utilisateur</th><th>Entité</th><th>Équipement lié</th>{% endif %}
+      <th>Correspondance</th><th></th></tr></thead>
+    <tbody>
+    {% for objet, score in lignes %}
+      {% if sens == "equipement" %}
+      <tr data-href="{% url 'postes_fusionner' agent.pk objet.pk %}">
+        <td><b class="mono">{{ objet.code_inventaire }}</b><div class="small muted">{{ objet.modele|default:objet.categorie.libelle }}</div></td>
+        <td class="mono">{{ objet.numero_serie|default:"—" }}</td>
+        <td>{{ objet.hostname|default:"—" }}</td>
+        <td class="mono">{{ objet.adresse_mac|default:"—" }}</td>
+        <td>{{ objet.entite.nom|default:"—" }}</td>
+        <td>{% if objet.agent %}{{ objet.agent.hostname }}{% else %}<span class="muted">—</span>{% endif %}</td>
+        <td>{% if score >= 100 %}<span class="badge-fusion fort">Très probable</span>{% elif score >= 50 %}<span class="badge-fusion moyen">Probable</span>{% elif score > 0 %}<span class="badge-fusion">Partielle</span>{% else %}<span class="muted">—</span>{% endif %}</td>
+        <td><a class="btn" href="{% url 'postes_fusionner' agent.pk objet.pk %}">Comparer</a></td>
+      </tr>
+      {% else %}
+      <tr data-href="{% url 'postes_fusionner' objet.pk equipement.pk %}">
+        <td><b>{{ objet.hostname }}</b><div class="small muted">{{ objet.os_version|default:objet.get_os_display }}</div></td>
+        <td class="mono">{{ objet.numero_serie|default:"—" }}</td>
+        <td class="mono">{{ objet.adresse_ip|default:"—" }}</td>
+        <td>{{ objet.utilisateur_connecte|default:"—" }}</td>
+        <td>{{ objet.entite.nom|default:"—" }}</td>
+        <td>{% if objet.equipement %}{{ objet.equipement.code_inventaire }}{% else %}<span class="muted">non lié</span>{% endif %}</td>
+        <td>{% if score >= 100 %}<span class="badge-fusion fort">Très probable</span>{% elif score >= 50 %}<span class="badge-fusion moyen">Probable</span>{% elif score > 5 %}<span class="badge-fusion">Partielle</span>{% else %}<span class="muted">—</span>{% endif %}</td>
+        <td><a class="btn" href="{% url 'postes_fusionner' objet.pk equipement.pk %}">Comparer</a></td>
+      </tr>
+      {% endif %}
+    {% empty %}
+      <tr><td colspan="8" class="vide" style="text-align:center;padding:32px">Aucune suggestion : recherchez {% if sens == "equipement" %}l'équipement{% else %}le poste{% endif %} ci-dessus.</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+</section>
+{% endblock %}

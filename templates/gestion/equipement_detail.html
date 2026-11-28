@@ -39,6 +39,13 @@
       {% endif %}
     </article>
 
+    {% if not agent and fusion_poste_possible %}
+    <article class="carte compacte">
+      <header><h2>Supervision</h2></header>
+      <p class="small muted" style="margin:0">Aucun poste supervisé n'est lié à cet équipement. Si l'agent est installé sur ce PC mais n'a pas été reconnu automatiquement, fusionnez-les.</p>
+      <div><a class="btn" href="{% url 'equipement_fusion_poste' e.pk %}"><span class="ms">merge</span>Fusionner avec un poste supervisé</a></div>
+    </article>
+    {% endif %}
     {% if agent %}
     <article class="carte">
       <header><h2>Supervision</h2><a class="lien" href="{% url 'admin:postes_agent_change' agent.pk %}">Détails du poste</a></header>

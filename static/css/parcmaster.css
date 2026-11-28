@@ -391,3 +391,31 @@ code.commande { font-family: var(--f-mono); background: var(--surface-container)
 .lanceur { display: flex; gap: var(--g-md); align-items: center; margin-top: var(--g-md); padding-top: var(--g-md);
   border-top: 1px solid var(--border); }
 .lanceur p { margin: 0; }
+
+/* Fusion poste supervisé / équipement */
+.fusion-resume { display: flex; flex-wrap: wrap; gap: 6px 18px; align-items: center; }
+.badge-fusion { display: inline-block; padding: 2px 10px; border-radius: 999px; font-size: 12px; font-weight: 600;
+  background: var(--surface-high); color: var(--on-surface-variant); white-space: nowrap; }
+.badge-fusion.fort { background: var(--success-container); color: var(--on-success-container); }
+.badge-fusion.moyen { background: var(--info-container); color: var(--on-info-container); }
+table.fusion th[scope=row] { text-align: left; white-space: nowrap; width: 160px; }
+table.fusion tr.identique td { color: var(--outline); }
+table.fusion label.case { display: flex; align-items: center; gap: 8px; cursor: pointer; }
+
+/* Listes déroulantes filtrables (static/js/listes.js) : 8 lignes visibles, filtre à la saisie */
+select.lf-masque { display: none !important; }
+.lf { position: relative; display: inline-block; min-width: 220px; max-width: 100%; vertical-align: middle; }
+.formulaire .lf, .champ .lf { display: block; width: 100% !important; }
+.lf[hidden] { display: none; }
+.lf > input.lf-saisie { width: 100%; padding-right: 32px; text-overflow: ellipsis; cursor: pointer;
+  background: #fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='20' viewBox='0 0 24 24'%3E%3Cpath fill='%236D7A77' d='M7 10l5 5 5-5z'/%3E%3C/svg%3E") no-repeat right 8px center; }
+.lf > input.lf-saisie:focus { cursor: text; }
+.lf-liste { position: fixed; z-index: 1000; margin: 0; padding: 4px 0; list-style: none; max-width: 90vw;
+  overflow-y: auto; background: #fff; border: 1px solid var(--outline-variant); border-radius: var(--r);
+  box-shadow: 0 8px 24px rgba(14, 36, 59, .15); }
+.lf-liste li { padding: 7px 12px; margin: 0; font-size: 14px; line-height: 20px; cursor: pointer; white-space: nowrap;
+  overflow: hidden; text-overflow: ellipsis; color: var(--on-surface); list-style: none; }
+.lf-liste li.actif { background: var(--surface-container); }
+.lf-liste li.choisi { color: var(--primary); font-weight: 600; }
+.lf-liste li.vide { color: var(--outline); }
+.lf-liste li.lf-rien { color: var(--outline); cursor: default; font-style: italic; }

@@ -123,6 +123,7 @@ class AgentAdmin(PerimetreMixin, admin.ModelAdmin):
         extra = dict(extra_context or {})
         extra["acces_possible"] = bool(a and a.os == SystemeExploitation.WINDOWS and a.statut == Agent.Statut.ACTIF
                                        and peut_acceder(request.user))
+        extra["fusion_possible"] = bool(a and a.statut != Agent.Statut.REVOQUE and peut_acceder(request.user))
         return super().change_view(request, object_id, form_url, extra)
 
     @admin.display(description="état")

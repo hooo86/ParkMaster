@@ -1,0 +1,46 @@
+{% extends "gestion/base.html" %}
+{% block titre %}Fusionner {{ agent.hostname }} et {{ e.code_inventaire }}{% endblock %}
+{% block contenu %}
+<section class="titre-page">
+  <div>
+    <h1>Fusionner {{ agent.hostname }} et {{ e.code_inventaire }}</h1>
+    <p>Pour chaque information, choisissez la valeur à garder dans la fiche d'inventaire. Ensuite, l'agent tiendra cette fiche à jour à chaque inventaire.</p>
+  </div>
+  <div class="actions">
+    <a class="btn" href="{% url 'postes_fusion_equipement' agent.pk %}"><span class="ms">arrow_back</span>Choisir un autre équipement</a>
+  </div>
+</section>
+
+{% if autre_agent %}<p class="alerte-acces"><span class="ms">link_off</span>{{ e.code_inventaire }} est actuellement lié au poste <b>{{ autre_agent.hostname }}</b> : ce lien sera retiré.</p>{% endif %}
+{% if agent.equipement and agent.equipement.pk != e.pk %}<p class="alerte-acces"><span class="ms">link_off</span>{{ agent.hostname }} est actuellement lié à <b>{{ agent.equipement.code_inventaire }}</b> : il sera lié à {{ e.code_inventaire }} à la place.</p>{% endif %}
+{% if change_entite %}<p class="alerte-acces"><span class="ms">account_tree</span>Le poste passera de l'entité « {{ agent.entite.nom }} » à celle de l'équipement : « {{ e.entite.nom }} ».</p>{% endif %}
+
+<form method="post" class="carte table-carte">{% csrf_token %}
+  <table class="tableau fusion">
+    <thead><tr><th>Information</th><th>Fiche d'inventaire ({{ e.code_inventaire }})</th><th>Poste supervisé ({{ agent.hostname }})</th></tr></thead>
+    <tbody>
+    {% for l in lignes %}
+      <tr{% if l.identiques %} class="identique"{% endif %}>
+        <th scope="row">{{ l.libelle }}</th>
+        {% if l.identiques %}
+          <td colspan="2"><span class="mono">{{ l.equipement|default:"—" }}</span> <span class="small muted">· identique</span>
+            <input type="hidden" name="choix_{{ l.cle }}" value="equipement"></td>
+        {% else %}
+          <td><label class="case"><input type="radio" name="choix_{{ l.cle }}" value="equipement"{% if not l.poste_par_defaut %} checked{% endif %}>
+            <span class="mono">{{ l.equipement|default:"(vide)" }}</span></label></td>
+          <td><label class="case"><input type="radio" name="choix_{{ l.cle }}" value="poste"{% if l.poste_par_defaut %} checked{% endif %}{% if not l.poste %} disabled{% endif %}>
+            <span class="mono">{{ l.poste|default:"(non remonté)" }}</span></label></td>
+        {% endif %}
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  <footer class="pied-table">
+    <span class="small muted">Les logiciels détectés par l'agent seront aussi rapprochés du catalogue sur cette fiche.</span>
+    <div class="actions">
+      <a class="btn" href="{% url 'admin:postes_agent_change' agent.pk %}">Annuler</a>
+      <button class="btn btn-primaire"><span class="ms">merge</span>Fusionner</button>
+    </div>
+  </footer>
+</form>
+{% endblock %}
