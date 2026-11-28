@@ -44,7 +44,7 @@
   {% if alerte %}<p class="alerte-acces" style="margin:var(--g-sm) var(--g-md) 0">{% if alerte == "config" %}Équipements dont la configuration a changé (à voir){% else %}Équipements prêtés non rendus à la date prévue{% endif %} · <a class="lien" href="{% url 'equipement_liste' %}">Tout afficher</a></p>{% endif %}
   <form class="filtres" method="get">
     {% if alerte %}<input type="hidden" name="alerte" value="{{ alerte }}">{% endif %}
-    {% if f.q %}<input type="hidden" name="q" value="{{ f.q }}">{% endif %}
+    <label class="recherche-liste"><span class="ms">search</span><input type="search" name="q" value="{{ f.q }}" placeholder="Rechercher dans tous les champs…" title="Code, n° de série, nom d'hôte, IP, MAC, modèle, marque, entité, emplacement, fournisseur, processeur, mémoire, bénéficiaire, statut, état, observations… Plusieurs mots : tous doivent être trouvés ; « expression exacte » entre guillemets."></label>
     {% if f.tri %}<input type="hidden" name="tri" value="{{ f.tri }}">{% endif %}
     <select name="categorie" onchange="this.form.submit()" aria-label="Catégorie">
       <option value="">Toutes catégories</option>
@@ -63,8 +63,24 @@
       <option value="">Tous statuts</option>
       {% for v, l in statuts %}<option value="{{ v }}"{% if statuts_choisis|length == 1 and v in statuts_choisis %} selected{% endif %}>{{ l }}</option>{% endfor %}
     </select>
-    {% if f.q or f.famille or f.categorie or f.entite or f.statut or f.groupe or f.garantie %}<a class="lien" href="{% url 'equipement_liste' %}">Réinitialiser</a>{% endif %}
+    <button type="button" class="btn{% if avances.n %} btn-actif{% endif %}" onclick="var d=document.getElementById('filtres-avances'); d.hidden=!d.hidden" aria-controls="filtres-avances"><span class="ms">tune</span>Plus de filtres{% if avances.n %} ({{ avances.n }}){% endif %}</button>
+    {% if filtre_actif %}<a class="lien" href="{% url 'equipement_liste' %}">Réinitialiser</a>{% endif %}
     <span class="compte num">{{ page_obj|length }} affiché{{ page_obj|length|pluralize }} sur {{ page_obj.paginator.count|intcomma }}</span>
+    <div class="filtres-avances" id="filtres-avances"{% if not avances.n %} hidden{% endif %}>
+      {% for cle, libelle, valeur in avances.texte %}<label>{{ libelle }}<input type="text" name="{{ cle }}" value="{{ valeur }}" placeholder="contient…"></label>{% endfor %}
+      <label>Bénéficiaire<input type="text" name="beneficiaire" value="{{ f.beneficiaire }}" placeholder="nom ou identifiant…"></label>
+      <label>État<select name="etat"><option value="">Tous</option>{% for v, l in avances.etats %}<option value="{{ v }}"{% if f.etat == v %} selected{% endif %}>{{ l }}</option>{% endfor %}</select></label>
+      <label>Marque<select name="marque"><option value="">Toutes</option>{% for m in avances.marques %}<option value="{{ m.pk }}"{% if f.marque == m.pk|stringformat:'s' %} selected{% endif %}>{{ m.nom }}</option>{% endfor %}</select></label>
+      <label>Emplacement<select name="localisation"><option value="">Tous</option>{% for l in avances.localisations %}<option value="{{ l.pk }}"{% if f.localisation == l.pk|stringformat:'s' %} selected{% endif %}>{{ l.libelle }} — {{ l.entite.nom }}</option>{% endfor %}</select></label>
+      <label>Fournisseur<select name="fournisseur"><option value="">Tous</option>{% for x in avances.fournisseurs %}<option value="{{ x.pk }}"{% if f.fournisseur == x.pk|stringformat:'s' %} selected{% endif %}>{{ x.nom }}</option>{% endfor %}</select></label>
+      <label>Garantie<select name="garantie_etat"><option value="">Toutes</option>{% for v, l in avances.garanties %}<option value="{{ v }}"{% if f.garantie_etat == v %} selected{% endif %}>{{ l }}</option>{% endfor %}</select></label>
+      <label>Supervision<select name="supervision"><option value="">Tous</option>{% for v, l in avances.supervision %}<option value="{{ v }}"{% if f.supervision == v %} selected{% endif %}>{{ l }}</option>{% endfor %}</select></label>
+      <label>Acquis du<input type="date" name="acquis_du" value="{{ f.acquis_du }}"></label>
+      <label>au<input type="date" name="acquis_au" value="{{ f.acquis_au }}"></label>
+      <label>Valeur min.<input type="text" inputmode="decimal" name="valeur_min" value="{{ f.valeur_min }}" placeholder="DA"></label>
+      <label>Valeur max.<input type="text" inputmode="decimal" name="valeur_max" value="{{ f.valeur_max }}" placeholder="DA"></label>
+      <div class="actions"><button class="btn btn-primaire"><span class="ms">filter_alt</span>Appliquer</button></div>
+    </div>
   </form>
   <details class="menu-colonnes dans-entete" id="menu-colonnes">
     <summary hidden>Colonnes affichées</summary>

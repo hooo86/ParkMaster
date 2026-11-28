@@ -443,3 +443,15 @@ td.col-alerte .ms { font-size: 20px; vertical-align: middle; }
 .recap-alertes ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; font-size: 13px; }
 .recap-alertes li { display: flex; gap: 8px; align-items: baseline; justify-content: space-between; }
 .recap-alertes li > span:last-child { white-space: nowrap; color: var(--outline); }
+
+/* Inventaire : recherche dans tous les champs et filtres avancés */
+.recherche-liste { display: inline-flex; align-items: center; gap: 6px; flex: 1 1 260px; max-width: 420px; position: relative; }
+.recherche-liste .ms { position: absolute; left: 10px; color: var(--outline); pointer-events: none; }
+.recherche-liste input { width: 100%; padding-left: 36px; }
+.filtres-avances { flex-basis: 100%; display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: var(--g-sm) var(--g-md);
+  padding: var(--g-md); margin-top: var(--g-sm); background: var(--surface-low); border-radius: var(--r); }
+.filtres-avances[hidden] { display: none; }
+.filtres-avances label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--on-surface-variant); }
+.filtres-avances label input, .filtres-avances label select, .filtres-avances .lf { width: 100% !important; min-width: 0; }
+.filtres-avances .actions { grid-column: 1 / -1; display: flex; justify-content: flex-end; }
+.btn.btn-actif { border-color: var(--primary); color: var(--primary); }

@@ -20,6 +20,7 @@ from inventaire.models import Equipement, Famille, HistoriqueEquipement, Install
 from operations.models import Affectation, AffectationBeneficiaire
 from support.models import Priorite, Ticket
 from postes.acces import peut_acceder as peut_acceder_poste
+from . import recherche_equipements
 
 S = Equipement.Statut
 AMORTISSEMENT_MOIS = 36
@@ -307,9 +308,8 @@ def equipement_liste(request):
         qs = qs.filter(Exists(pret_en_retard))
     q = g.get("q", "").strip()
     if q:
-        qs = qs.filter(Q(code_inventaire__icontains=q) | Q(numero_serie__icontains=q) | Q(hostname__icontains=q) |
-                       Q(adresse_ip__icontains=q) | Q(modele__reference__icontains=q) |
-                       Q(modele__marque__nom__icontains=q) | Q(observations__icontains=q))
+        qs = recherche_equipements.rechercher(qs, q)
+    qs, nb_avances = recherche_equipements.filtres_avances(qs, g, aujourd_hui)
     # Tri par colonne : ?tri=garantie (croissant) ou ?tri=-garantie (décroissant)
     tri = g.get("tri", "code")
     cle_tri = tri.lstrip("-")
@@ -350,7 +350,21 @@ def equipement_liste(request):
                          "url": f"?{params_sans_tri.urlencode()}{'&' if params_sans_tri else ''}tri={prochain}"})
     from comptes.models import Utilisateur
     recap = _recap_alertes(base, aujourd_hui, config_non_vue, pret_en_retard)
+    from core.models import Localisation
+    from inventaire.models import Fournisseur, Marque
+    avances = {
+        "texte": [(c, l, g.get(c, "")) for c, l, _ in recherche_equipements.FILTRES_TEXTE],
+        "etats": Equipement.Etat.choices, "garanties": recherche_equipements.GARANTIES,
+        "supervision": recherche_equipements.SUPERVISION,
+        "marques": Marque.objects.filter(modeles__equipement__in=base).distinct().order_by("nom"),
+        "localisations": Localisation.objects.filter(equipement__in=base).select_related("entite").distinct()
+        .order_by("entite__nom", "libelle"),
+        "fournisseurs": Fournisseur.objects.filter(equipement__in=base).distinct().order_by("nom"),
+        "n": nb_avances,
+    }
     return render(request, "gestion/equipement_liste.html", {
+        "avances": avances, "filtre_actif": bool(nb_avances or q or g.get("categorie") or g.get("entite")
+                                                  or statuts or g.get("groupe") or g.get("garantie") or g.get("alerte")),
         "recap": recap, "alerte": g.get("alerte", ""),
         "colonnes": colonnes, "toutes_colonnes": [(k, v[0], k in choisies) for k, v in COLONNES_INVENTAIRE.items()],
         "nb_colonnes": len(colonnes) + 3, "etats": Equipement.Etat.choices,
