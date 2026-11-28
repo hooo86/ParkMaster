@@ -241,6 +241,8 @@ COLONNES_INVENTAIRE = OrderedDict([
     ("etat", ("État", "etat")),
     ("garantie", ("Fin garantie", "fin_garantie")),
     ("hostname", ("Nom d'hôte", "hostname")),
+    ("netbios", ("Nom NetBIOS", "nom_netbios")),
+    ("archi", ("Architecture", "caracteristiques__Architecture")),
     ("ip", ("Adresse IP", "adresse_ip")),
     ("acquisition", ("Acquis le", "date_acquisition")),
     ("valeur", ("Valeur", "valeur_acquisition")),
@@ -440,11 +442,11 @@ def _export_csv(qs):
     r.write("﻿")
     w = csv.writer(r, delimiter=";")
     w.writerow(["Code", "Catégorie", "Marque", "Modèle", "N° de série", "Statut", "Entité", "Localisation",
-                "Nom d'hôte", "Adresse IP", "Date d'acquisition", "Valeur", "Fin de garantie"])
+                "Nom d'hôte", "Nom NetBIOS", "Adresse IP", "Date d'acquisition", "Valeur", "Fin de garantie"])
     for e in qs.iterator():
         w.writerow([e.code_inventaire, e.categorie.libelle, e.modele.marque.nom if e.modele else "",
                     e.modele.reference if e.modele else "", e.numero_serie, e.get_statut_display(), e.entite.nom,
-                    e.localisation or "", e.hostname, e.adresse_ip or "", e.date_acquisition or "",
+                    e.localisation or "", e.hostname, e.nom_netbios, e.adresse_ip or "", e.date_acquisition or "",
                     e.valeur_acquisition or "", e.fin_garantie or ""])
     return r
 
@@ -460,7 +462,7 @@ def equipement_detail(request, pk):
     config = [(libelle, carac.get(cle) or "—") for cle, libelle, _ in CONFIG_ORDINATEUR] if est_ordinateur(e) else []
     config_vide = all(v == "—" for _, v in config)
     specs = [(k, v) for k, v in carac.items() if v not in (None, "") and (not config or k not in CLES_CONFIG)]
-    specs += [(k, v) for k, v in [("Numéro de série", e.numero_serie), ("Nom d'hôte", e.hostname),
+    specs += [(k, v) for k, v in [("Numéro de série", e.numero_serie), ("Nom d'hôte", e.hostname), ("Nom NetBIOS", e.nom_netbios),
                                   ("Adresse IP", e.adresse_ip), ("Adresse MAC", e.adresse_mac)] if v]
     agent = None
     try:

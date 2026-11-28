@@ -239,7 +239,7 @@ class GroupeSupportAdmin(admin.ModelAdmin):
 class EquipementAdmin(Perimetre, admin.ModelAdmin):
     list_display = ("code_inventaire", "categorie", "modele", "numero_serie", "statut", "entite", "fin_garantie")
     list_filter = ("statut", "categorie__famille", "categorie", "entite")
-    search_fields = ("code_inventaire", "numero_serie", "hostname", "adresse_ip")
+    search_fields = ("code_inventaire", "numero_serie", "hostname", "nom_netbios", "adresse_ip")
 
     def get_form(self, request, obj=None, **kwargs):
         from inventaire.formulaires import EquipementForm

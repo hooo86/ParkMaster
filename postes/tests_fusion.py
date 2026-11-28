@@ -82,3 +82,63 @@ class FusionTests(TestCase):
     def test_listes_filtrables_chargees(self):
         self.assertContains(self.client.get(f"/equipements/{self.e.pk}/"), "js/listes.js")
         self.assertContains(self.client.get("/admin/inventaire/equipement/add/"), "js/listes.js")
+
+
+@override_settings(POSTES_CLE_ENROLEMENT=CLE)
+class NetbiosMarqueModeleTests(TestCase):
+    def setUp(self):
+        self.dg = Entite.objects.create(code="DG", nom="DG", type=Entite.Type.DG)
+        cat = CategorieEquipement.objects.create(code="PC", libelle="Ordinateur de bureau", famille=Famille.POSTE,
+                                                 prefixe_inventaire="PC")
+        # fiche importée de GLPI : nom usuel, pas de marque ni de modèle
+        self.e = Equipement.objects.create(categorie=cat, entite=self.dg, hostname="MICRO ORDINATEUR",
+                                           caracteristiques={"Nom GLPI": "MICRO ORDINATEUR"})
+        self.agent, _ = services.enregistrer_agent({"cle_enrolement": CLE, "hostname": "DG-0058", "os": "WINDOWS"})
+        self.inv = {"fabricant": "Dell Inc.", "modele": "OptiPlex 7010", "processeur": "Intel Core i5", "ram_go": 8,
+                    "os": "Microsoft Windows 11 Professionnel 10.0.26100", "architecture": "64 bits"}
+        Agent.objects.filter(pk=self.agent.pk).update(statut=Agent.Statut.ACTIF, entite=self.dg, inventaire=self.inv)
+        self.agent.refresh_from_db()
+        self.admin = Utilisateur.objects.create_superuser("admin", "a@lnhc.dz", "x" * 12)
+        self.client.force_login(self.admin)
+
+    def test_marque_usuelle(self):
+        self.assertEqual(services.marque_usuelle("Dell Inc."), "Dell")
+        self.assertEqual(services.marque_usuelle("Hewlett-Packard"), "HP")
+        self.assertEqual(services.marque_usuelle("LENOVO"), "Lenovo")
+        self.assertEqual(services.marque_usuelle("To be filled by O.E.M."), "")
+
+    def test_fusion_garde_les_deux_noms_et_recupere_marque_modele_os(self):
+        url = f"/postes/{self.agent.pk}/fusionner/{self.e.pk}/"
+        r = self.client.get(url)
+        self.assertContains(r, "Nom NetBIOS")
+        self.assertContains(r, "Dell OptiPlex 7010")
+        self.assertContains(r, "64 bits")
+        self.client.post(url, {"choix_modele": "poste", "choix_OS": "poste", "choix_Architecture": "poste"})
+        self.e.refresh_from_db()
+        self.assertEqual((self.e.hostname, self.e.nom_netbios), ("MICRO ORDINATEUR", "DG-0058"))
+        self.assertEqual(str(self.e.modele), "Dell OptiPlex 7010")
+        self.assertEqual(self.e.caracteristiques["Architecture"], "64 bits")
+        self.assertIn("Windows 11", self.e.caracteristiques["OS"])
+        r = self.client.get(f"/equipements/{self.e.pk}/")
+        self.assertContains(r, "DG-0058")
+        self.assertContains(r, "MICRO ORDINATEUR")
+        self.assertEqual({e.pk for e in self.client.get("/equipements/?q=dg-0058").context["page_obj"]}, {self.e.pk})
+
+    def test_inventaire_remplit_marque_modele_sans_ecraser_le_nom(self):
+        from inventaire.models import Marque
+        Marque.objects.create(nom="DELL")  # marque existante (import GLPI) : réutilisée, sans doublon
+        Agent.objects.filter(pk=self.agent.pk).update(equipement=self.e)
+        self.agent.refresh_from_db()
+        services.enregistrer_inventaire(self.agent, self.inv)
+        self.e.refresh_from_db()
+        self.assertEqual(self.e.hostname, "MICRO ORDINATEUR")
+        self.assertEqual(self.e.nom_netbios, "DG-0058")
+        self.assertEqual((self.e.modele.marque.nom, self.e.modele.reference), ("DELL", "OptiPlex 7010"))
+        self.assertEqual(Marque.objects.count(), 1)
+        self.assertEqual(self.e.caracteristiques["Architecture"], "64 bits")
+
+    def test_rattachement_automatique_par_nom_netbios(self):
+        Equipement.objects.filter(pk=self.e.pk).update(nom_netbios="DG-0058")
+        Agent.objects.filter(pk=self.agent.pk).update(inventaire={})
+        self.agent.refresh_from_db()
+        self.assertEqual(services.rattacher(self.agent), self.e)

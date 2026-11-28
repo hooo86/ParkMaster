@@ -17,11 +17,12 @@ from . import services
 from .acces import peut_acceder
 from .models import Agent
 
-# (clé, libellé) des champs comparés ; les 4 derniers vont dans la configuration matérielle (caractéristiques)
-CHAMPS = [("numero_serie", "N° de série"), ("hostname", "Nom d'hôte"), ("adresse_ip", "Adresse IP"),
-          ("adresse_mac", "Adresse MAC"), ("CPU", "Processeur"), ("RAM", "Mémoire"), ("Disque", "Disque"),
-          ("OS", "Système")]
-CARACTERISTIQUES = {"CPU", "RAM", "Disque", "OS"}
+# (clé, libellé) des champs comparés. Le nom d'hôte de la fiche (ex. nom GLPI) n'est pas comparé : il est
+# conservé, et le nom réseau du poste va dans « nom NetBIOS ».
+CHAMPS = [("nom_netbios", "Nom NetBIOS"), ("modele", "Marque et modèle"), ("numero_serie", "N° de série"),
+          ("adresse_ip", "Adresse IP"), ("adresse_mac", "Adresse MAC"), ("CPU", "Processeur"), ("RAM", "Mémoire"),
+          ("Disque", "Stockage"), ("OS", "Système d'exploitation"), ("Architecture", "Architecture")]
+CARACTERISTIQUES = {"CPU", "RAM", "Disque", "OS", "Architecture"}
 
 
 def valeurs_poste(agent):
@@ -32,19 +33,27 @@ def valeurs_poste(agent):
     serie = agent.numero_serie or str(inv.get("numero_serie") or "")
     return {
         "numero_serie": serie.strip() if services.serie_exploitable(serie) else "",
-        "hostname": agent.hostname or "",
+        "nom_netbios": agent.hostname or "",
+        "modele": " ".join(x for x in (services.marque_usuelle(inv.get("fabricant")),
+                                        str(inv.get("modele") or "").strip()) if x)
+        if services.marque_usuelle(inv.get("fabricant")) and str(inv.get("modele") or "").strip().lower()
+        not in services.MODELES_BIDON else "",
         "adresse_ip": str(agent.adresse_ip or ""),
         "adresse_mac": str(cartes[0]["mac"])[:17] if cartes else "",
         "CPU": str(inv.get("processeur") or ""),
         "RAM": f"{inv['ram_go']} Go" if inv.get("ram_go") else "",
         "Disque": " + ".join(f"{d['taille_go']} Go" for d in disques),
         "OS": str(inv.get("os") or agent.os_version or ""),
+        "Architecture": str(inv.get("architecture") or ""),
     }
 
 
 def valeurs_equipement(e):
     carac = e.caracteristiques or {}
-    return {cle: str((carac.get(cle) if cle in CARACTERISTIQUES else getattr(e, cle)) or "") for cle, _ in CHAMPS}
+    v = {cle: str((carac.get(cle) if cle in CARACTERISTIQUES else getattr(e, cle)) or "")
+         for cle, _ in CHAMPS if cle != "modele"}
+    v["modele"] = str(e.modele) if e.modele_id else ""
+    return v
 
 
 def _verifier(request):
@@ -70,10 +79,11 @@ def _score(v_poste, e):
         s += 100
     if v_poste["adresse_mac"] and (e.adresse_mac or "").lower() == v_poste["adresse_mac"].lower():
         s += 60
-    h, eh = v_poste["hostname"].lower(), (e.hostname or "").lower()
-    if h and eh == h:
+    h = v_poste["nom_netbios"].lower()
+    noms = [x.lower() for x in (e.nom_netbios, e.hostname) if x]
+    if h and h in noms:
         s += 50
-    elif h and eh and (h in eh or eh in h):
+    elif h and any(h in n or n in h for n in noms):
         s += 20
     if v_poste["adresse_ip"] and str(e.adresse_ip or "") == v_poste["adresse_ip"]:
         s += 15
@@ -99,8 +109,8 @@ def choisir_equipement(request, pk):
             filtre |= Q(numero_serie__iexact=v["numero_serie"])
         if v["adresse_mac"]:
             filtre |= Q(adresse_mac__iexact=v["adresse_mac"])
-        if v["hostname"]:
-            filtre |= Q(hostname__icontains=v["hostname"])
+        if v["nom_netbios"]:
+            filtre |= Q(hostname__icontains=v["nom_netbios"]) | Q(nom_netbios__iexact=v["nom_netbios"])
         if v["adresse_ip"]:
             filtre |= Q(adresse_ip=v["adresse_ip"])
         candidats = list(qs.filter(filtre)[:30])
@@ -144,9 +154,16 @@ def fusionner(request, pk, equipement_pk):
                     continue
                 if cle in CARACTERISTIQUES:
                     carac[cle] = vp[cle]
+                elif cle == "modele":
+                    m = services.modele_depuis_inventaire(agent.inventaire or {}, e.categorie)
+                    if m:
+                        e.modele = m
                 else:
                     setattr(e, cle, vp[cle] or None if cle == "adresse_ip" else vp[cle])
             e.caracteristiques = carac
+            e.nom_netbios = agent.hostname or e.nom_netbios   # toujours le nom réseau du poste ; le nom d'hôte est gardé
+            if not e.hostname:
+                e.hostname = agent.hostname or ""
             e.save()
             if autre_agent:  # un équipement ne peut être lié qu'à un seul poste supervisé
                 Agent.objects.filter(pk=autre_agent.pk).update(equipement=None)

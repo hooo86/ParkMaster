@@ -109,7 +109,10 @@ class Equipement(Horodate):
     parent = models.ForeignKey(
         "self", verbose_name="rattaché à", null=True, blank=True, on_delete=models.SET_NULL,
         related_name="composants", help_text="ex. écran rattaché à un poste")
-    hostname = models.CharField("nom d'hôte", max_length=100, blank=True)
+    hostname = models.CharField("nom d'hôte", max_length=100, blank=True,
+                                help_text="Nom usuel de l'équipement (ex. nom GLPI) ; conservé lors de la fusion avec un poste")
+    nom_netbios = models.CharField("nom NetBIOS", max_length=100, blank=True, db_index=True,
+                                   help_text="Nom réseau Windows du poste, remonté par l'agent ParcMaster")
     adresse_ip = models.GenericIPAddressField("adresse IP", null=True, blank=True)
     adresse_mac = models.CharField("adresse MAC", max_length=17, blank=True)
     caracteristiques = models.JSONField("caractéristiques", default=dict, blank=True)

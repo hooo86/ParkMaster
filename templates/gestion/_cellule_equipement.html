@@ -1,6 +1,6 @@
 {% if cle == "code" %}<td><a class="id" href="{% url 'equipement_detail' e.pk %}">{{ e.code_inventaire }}</a></td>
 {% elif cle == "modele" %}<td><b>{% if e.modele %}{{ e.modele }}{% else %}{{ e.categorie }}{% endif %}</b>
-  <span class="sous mono">{% if e.numero_serie %}SN : {{ e.numero_serie }}{% endif %}{% if e.hostname %} · {{ e.hostname }}{% endif %}</span></td>
+  <span class="sous mono">{% if e.numero_serie %}SN : {{ e.numero_serie }}{% endif %}{% if e.hostname %} · {{ e.hostname }}{% endif %}{% if e.nom_netbios and e.nom_netbios|lower != e.hostname|lower %} · {{ e.nom_netbios }}{% endif %}</span></td>
 {% elif cle == "serie" %}<td class="mono">{{ e.numero_serie|default:"—" }}</td>
 {% elif cle == "categorie" %}<td><span style="display:inline-flex;align-items:center;gap:6px"><span class="ms ms-sm muted">{{ e.icone }}</span>{{ e.categorie }}</span></td>
 {% elif cle == "affectation" %}<td>{% if e.beneficiaire %}<span style="display:inline-flex;align-items:center;gap:6px"><span class="pm-avatar xs">{{ e.beneficiaire.first_name|first|upper }}{{ e.beneficiaire.last_name|first|upper }}</span>{{ e.beneficiaire.get_full_name|default:e.beneficiaire.username }}</span>
@@ -12,6 +12,8 @@
 {% elif cle == "etat" %}<td>{{ e.get_etat_display }}</td>
 {% elif cle == "garantie" %}<td class="num {{ e.garantie_classe }}">{{ e.fin_garantie|date:"d M Y"|default:"—" }}</td>
 {% elif cle == "hostname" %}<td class="mono">{{ e.hostname|default:"—" }}</td>
+{% elif cle == "netbios" %}<td class="mono">{{ e.nom_netbios|default:"—" }}</td>
+{% elif cle == "archi" %}<td>{{ e.caracteristiques.Architecture|default:"—" }}</td>
 {% elif cle == "ip" %}<td class="mono">{{ e.adresse_ip|default:"—" }}</td>
 {% elif cle == "acquisition" %}<td class="num">{{ e.date_acquisition|date:"d/m/Y"|default:"—" }}</td>
 {% elif cle == "valeur" %}<td class="num">{% if e.valeur_acquisition %}{{ e.valeur_acquisition|floatformat:0 }} DA{% else %}—{% endif %}</td>

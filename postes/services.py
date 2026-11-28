@@ -72,6 +72,7 @@ def _equipement_correspondant(numero_serie, hostname, macs=()):
         if mac and len(mac) >= 12:
             criteres.append(("adresse MAC", {"adresse_mac__iexact": mac.strip()}))
     if hostname and hostname.strip():
+        criteres.append(("nom NetBIOS", {"nom_netbios__iexact": hostname.strip()}))
         criteres.append(("nom d'hôte", {"hostname__iexact": hostname.strip()}))
     for _, filtre in criteres:
         trouves = list(qs.filter(**filtre)[:2])
@@ -400,12 +401,58 @@ def demander_actualisation(agent, user=None):
     return creer_tache(agent, Tache.Type.INVENTAIRE, user=user)
 
 
+# Fabricants tels que Windows / le BIOS les déclarent → nom de marque usuel
+MARQUES_CONNUES = [("hewlett", "HP"), ("hp ", "HP"), ("hp", "HP"), ("dell", "Dell"), ("lenovo", "Lenovo"),
+                   ("asus", "ASUS"), ("acer", "Acer"), ("microsoft", "Microsoft"), ("fujitsu", "Fujitsu"),
+                   ("toshiba", "Toshiba"), ("samsung", "Samsung"), ("msi", "MSI"), ("micro-star", "MSI"),
+                   ("gigabyte", "Gigabyte"), ("apple", "Apple"), ("vmware", "VMware"), ("intel", "Intel")]
+FABRICANTS_BIDON = {"", "to be filled by o.e.m.", "system manufacturer", "default string", "o.e.m.", "oem",
+                    "not applicable", "none"}
+MODELES_BIDON = {"", "to be filled by o.e.m.", "system product name", "default string", "not applicable", "none"}
+
+
+def marque_usuelle(fabricant):
+    f = (fabricant or "").strip()
+    if f.lower() in FABRICANTS_BIDON:
+        return ""
+    bas = f.lower()
+    for prefixe, nom in MARQUES_CONNUES:
+        if bas == prefixe.strip() or bas.startswith(prefixe):
+            return nom
+    # « Société XYZ Inc. » → « Société XYZ »
+    import re
+    return re.sub(r"[\s,]+(inc\.?|corp\.?|corporation|co\.,? ?ltd\.?|ltd\.?|gmbh|s\.?a\.?s?)$", "", f, flags=re.I).strip()[:100]
+
+
+def modele_depuis_inventaire(materiel, categorie):
+    """(marque, modèle) de l'inventaire de l'agent → objet Modele de l'inventaire (créé au besoin), ou None."""
+    from inventaire.models import Marque, Modele
+    marque_nom = marque_usuelle(materiel.get("fabricant"))
+    reference = _texte(materiel.get("modele"), 150).strip()
+    if not marque_nom or reference.lower() in MODELES_BIDON:
+        return None
+    marque = Marque.objects.filter(nom__iexact=marque_nom).first() or Marque.objects.create(nom=marque_nom)
+    # « HP ProDesk 600 G4 » : la marque est souvent répétée en tête de la référence
+    if reference.lower().startswith(marque.nom.lower() + " "):
+        reference = reference[len(marque.nom) + 1:].strip()
+    return (Modele.objects.filter(marque=marque, reference__iexact=reference).first()
+            or Modele.objects.create(marque=marque, reference=reference, categorie=categorie))
+
+
 def _maj_equipement(agent, materiel):
-    """Reporte sur la fiche d'inventaire ce que l'agent a découvert (nom, IP, MAC, caractéristiques)."""
+    """Reporte sur la fiche d'inventaire ce que l'agent a découvert : nom NetBIOS, IP, MAC, marque et modèle (s'ils
+    manquent), configuration (processeur, mémoire, stockage, système et architecture). Le nom d'hôte saisi
+    (ex. nom GLPI) est conservé : le nom réseau du poste va dans « nom NetBIOS »."""
     e = agent.equipement
     modifie = False
-    if agent.hostname and e.hostname != agent.hostname:
+    if agent.hostname and e.nom_netbios != agent.hostname:
+        e.nom_netbios, modifie = agent.hostname, True
+    if agent.hostname and not e.hostname:
         e.hostname, modifie = agent.hostname, True
+    if not e.modele_id:
+        m = modele_depuis_inventaire(materiel, e.categorie)
+        if m:
+            e.modele, modifie = m, True
     if agent.adresse_ip and str(e.adresse_ip or "") != str(agent.adresse_ip):
         e.adresse_ip, modifie = agent.adresse_ip, True
     cartes = [c for c in materiel.get("reseau") or [] if isinstance(c, dict) and c.get("mac")]
@@ -420,6 +467,7 @@ def _maj_equipement(agent, materiel):
         "RAM": f"{materiel['ram_go']} Go" if materiel.get("ram_go") else None,
         "Disque": " + ".join(f"{d.get('taille_go')} Go" for d in disques if isinstance(d, dict) and d.get("taille_go")) or None,
         "OS": materiel.get("os") or agent.os_version,
+        "Architecture": materiel.get("architecture"),
     }
     for k, v in nouvelles.items():
         if v and carac.get(k) != v:

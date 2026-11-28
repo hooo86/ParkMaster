@@ -53,7 +53,7 @@ def rechercher(qs, q):
         return qs
     qs = qs.annotate(_carac_txt=Cast("caracteristiques", TextField()))
     for mot in mots:
-        filtre = (Q(code_inventaire__icontains=mot) | Q(numero_serie__icontains=mot) | Q(hostname__icontains=mot)
+        filtre = (Q(code_inventaire__icontains=mot) | Q(numero_serie__icontains=mot) | Q(hostname__icontains=mot) | Q(nom_netbios__icontains=mot)
                   | Q(adresse_ip__icontains=mot) | Q(adresse_mac__icontains=mot)
                   | Q(categorie__libelle__icontains=mot) | Q(modele__reference__icontains=mot)
                   | Q(modele__marque__nom__icontains=mot) | Q(entite__nom__icontains=mot)
@@ -76,14 +76,14 @@ def rechercher(qs, q):
 # Filtres « texte contient » : clé GET → (libellé, champs interrogés)
 FILTRES_TEXTE = [
     ("serie", "N° de série", ["numero_serie"]),
-    ("hostname", "Nom d'hôte", ["hostname", "agent__hostname"]),
+    ("hostname", "Nom d'hôte / NetBIOS", ["hostname", "nom_netbios", "agent__hostname"]),
     ("ip", "Adresse IP", ["adresse_ip"]),
     ("mac", "Adresse MAC", ["adresse_mac"]),
     ("modele", "Modèle", ["modele__reference"]),
     ("cpu", "Processeur", ["caracteristiques__CPU"]),
     ("ram", "Mémoire", ["caracteristiques__RAM"]),
     ("disque", "Stockage", ["caracteristiques__Disque", "caracteristiques__Type de disque"]),
-    ("os", "Système", ["caracteristiques__OS"]),
+    ("os", "Système", ["caracteristiques__OS", "caracteristiques__Architecture"]),
     ("observations", "Observations", ["observations"]),
 ]
 GARANTIES = [("expiree", "Expirée"), ("30", "Expire sous 30 jours"), ("90", "Expire sous 90 jours"),
