@@ -1,0 +1,23 @@
+{% if cle == "code" %}<td><a class="id" href="{% url 'equipement_detail' e.pk %}">{{ e.code_inventaire }}</a></td>
+{% elif cle == "modele" %}<td><b>{% if e.modele %}{{ e.modele }}{% else %}{{ e.categorie }}{% endif %}</b>
+  <span class="sous mono">{% if e.numero_serie %}SN : {{ e.numero_serie }}{% endif %}{% if e.hostname %} · {{ e.hostname }}{% endif %}</span></td>
+{% elif cle == "serie" %}<td class="mono">{{ e.numero_serie|default:"—" }}</td>
+{% elif cle == "categorie" %}<td><span style="display:inline-flex;align-items:center;gap:6px"><span class="ms ms-sm muted">{{ e.icone }}</span>{{ e.categorie }}</span></td>
+{% elif cle == "affectation" %}<td>{% if e.beneficiaire %}<span style="display:inline-flex;align-items:center;gap:6px"><span class="pm-avatar xs">{{ e.beneficiaire.first_name|first|upper }}{{ e.beneficiaire.last_name|first|upper }}</span>{{ e.beneficiaire.get_full_name|default:e.beneficiaire.username }}</span>
+  {% elif e.contact_glpi %}<span title="Utilisateur indiqué dans GLPI (sans affectation enregistrée)">{{ e.contact_glpi }}</span><span class="sous">d'après GLPI</span>
+  {% elif e.parent %}<span class="muted">Rattaché à {{ e.parent.code_inventaire }}</span>{% else %}<span class="muted">Non attribué</span>{% endif %}</td>
+{% elif cle == "site" %}<td>{{ e.entite.nom }}{% if e.localisation %}<span class="sous">{{ e.localisation }}</span>{% endif %}</td>
+{% elif cle == "localisation" %}<td>{{ e.localisation|default:"—" }}</td>
+{% elif cle == "statut" %}<td><span class="chip chip-{{ e.chip }}">{{ e.statut_libelle }}</span></td>
+{% elif cle == "etat" %}<td>{{ e.get_etat_display }}</td>
+{% elif cle == "garantie" %}<td class="num {{ e.garantie_classe }}">{{ e.fin_garantie|date:"d M Y"|default:"—" }}</td>
+{% elif cle == "hostname" %}<td class="mono">{{ e.hostname|default:"—" }}</td>
+{% elif cle == "ip" %}<td class="mono">{{ e.adresse_ip|default:"—" }}</td>
+{% elif cle == "acquisition" %}<td class="num">{{ e.date_acquisition|date:"d/m/Y"|default:"—" }}</td>
+{% elif cle == "valeur" %}<td class="num">{% if e.valeur_acquisition %}{{ e.valeur_acquisition|floatformat:0 }} DA{% else %}—{% endif %}</td>
+{% elif cle == "fournisseur" %}<td>{{ e.fournisseur|default:"—" }}</td>
+{% elif cle == "cpu" %}<td>{{ e.caracteristiques.CPU|default:"—" }}</td>
+{% elif cle == "ram" %}<td class="num">{{ e.caracteristiques.RAM|default:"—" }}</td>
+{% elif cle == "disque" %}<td class="num">{{ e.caracteristiques.Disque|default:"—" }}</td>
+{% elif cle == "os" %}<td>{{ e.caracteristiques.OS|default:"—" }}</td>
+{% endif %}

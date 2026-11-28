@@ -1,0 +1,177 @@
+{% extends "gestion/base.html" %}{% load humanize %}
+{% block titre %}{{ e.code_inventaire }}{% endblock %}
+{% block contenu %}
+<nav class="small muted"><a class="lien" href="{% url 'equipement_liste' %}">Équipements</a> / {{ e.code_inventaire }}</nav>
+
+<section class="carte bandeau">
+  <div class="bandeau-gauche">
+    <div class="bandeau-icone"><span class="ms">{{ e.icone }}</span></div>
+    <div>
+      <div style="display:flex;align-items:center;gap:var(--g-sm)"><span class="code">{{ e.code_inventaire }}</span><span class="chip chip-{{ e.chip }}">{{ e.statut_libelle }}</span></div>
+      <h1>{% if e.modele %}{{ e.modele }}{% else %}{{ e.categorie }}{% endif %}</h1>
+      <div class="muted">{{ e.categorie }} · {{ e.entite.nom }}{% if e.localisation %} — {{ e.localisation }}{% endif %}</div>
+    </div>
+  </div>
+  <div class="bandeau-droite">
+    <div><div class="libelle">Dernier contact agent</div><div class="valeur">{% if agent %}{{ agent.dernier_contact|naturaltime|default:"jamais" }}{% else %}Non supervisé{% endif %}</div></div>
+    <div><div class="libelle">Valeur d'achat</div><div class="valeur num">{{ valeur }}</div></div>
+    <div class="actions">
+      <a class="btn" href="{% url 'admin:inventaire_equipement_history' e.pk %}" title="Toutes les modifications de la fiche"><span class="ms">history</span>Historique</a>
+      <a class="btn" href="{{ url_ticket }}"><span class="ms">build</span>Ticket</a>
+      <a class="btn btn-primaire" href="{{ url_modifier }}"><span class="ms">edit</span>Modifier</a>
+    </div>
+  </div>
+</section>
+
+<section class="grille g12">
+  <div class="c8" style="display:flex;flex-direction:column;gap:var(--g-lg)">
+    <article class="carte">
+      {% if config %}
+      <header><h2><span class="ms t-primaire">memory</span> Configuration matérielle</h2><a class="lien" href="{{ url_modifier }}">Modifier</a></header>
+      <dl class="specs">{% for k, v in config %}<div><dt>{{ k }}</dt><dd{% if v == "—" %} class="muted"{% endif %}>{{ v }}</dd></div>{% endfor %}</dl>
+      {% if config_vide %}<p class="small muted" style="margin:0">Configuration non renseignée : saisissez-la (Modifier) ou installez l'agent ParcMaster sur le poste pour qu'elle se remplisse seule.</p>{% endif %}
+      {% if specs %}<h3 class="small muted" style="margin:var(--g-sm) 0 0;font-family:var(--f-body);font-weight:600;text-transform:uppercase;letter-spacing:.3px">Autres informations</h3>
+      <dl class="specs">{% for k, v in specs %}<div><dt>{{ k }}</dt><dd>{{ v }}</dd></div>{% endfor %}</dl>{% endif %}
+      {% else %}
+      <header><h2>Caractéristiques techniques</h2><a class="lien" href="{{ url_modifier }}">Modifier</a></header>
+      {% if specs %}<dl class="specs">{% for k, v in specs %}<div><dt>{{ k }}</dt><dd>{{ v }}</dd></div>{% endfor %}</dl>
+      {% else %}<p class="vide">Aucune caractéristique renseignée.</p>{% endif %}
+      {% endif %}
+    </article>
+
+    {% if agent %}
+    <article class="carte">
+      <header><h2>Supervision</h2><a class="lien" href="{% url 'admin:postes_agent_change' agent.pk %}">Détails du poste</a></header>
+      <div class="grille g4 serre">
+        <div><div class="small muted">Connexion</div><b class="{% if agent.en_ligne %}t-succes{% else %}muted{% endif %}">{% if agent.en_ligne %}● En ligne{% else %}○ Hors ligne{% endif %}</b></div>
+        <div><div class="small muted">Processeur</div><b class="num">{{ agent.cpu|floatformat:0|default:"—" }} %</b><div class="progression"><div style="width:{{ agent.cpu|default:0|floatformat:0 }}%"></div></div></div>
+        <div><div class="small muted">Mémoire</div><b class="num">{{ agent.ram|floatformat:0|default:"—" }} %</b><div class="progression"><div style="width:{{ agent.ram|default:0|floatformat:0 }}%"></div></div></div>
+        <div><div class="small muted">Disque le plus plein</div><b class="num">{{ agent.disque|floatformat:0|default:"—" }} %</b><div class="progression"><div style="width:{{ agent.disque|default:0|floatformat:0 }}%;{% if agent.disque >= 90 %}background:var(--tertiary-container){% endif %}"></div></div></div>
+      </div>
+      <div class="small muted">{{ agent.os_version }}{% if agent.utilisateur_connecte %} · session : {{ agent.utilisateur_connecte }}{% endif %}</div>
+      {% if acces_distant_possible %}
+      <div style="display:flex;gap:8px;flex-wrap:wrap">
+        <a class="btn btn-primaire" href="{% url 'postes_prendre_la_main' agent.pk %}" title="Assistance à distance, avec l'accord de l'utilisateur"><span class="ms">support_agent</span>Prendre la main</a>
+        <a class="btn" href="{% url 'postes_bureau_a_distance' agent.pk %}"><span class="ms">desktop_windows</span>Bureau à distance</a>
+      </div>
+      {% endif %}
+    </article>
+    {% endif %}
+
+    <article class="carte table-carte">
+      <header style="padding:var(--g-lg) var(--g-lg) var(--g-md)"><h2>Licences &amp; logiciels</h2><span class="small muted">{{ nb_licences }} licence{{ nb_licences|pluralize }} attribuée{{ nb_licences|pluralize }}</span></header>
+      <table class="tableau">
+        <thead><tr><th>Logiciel</th><th>Éditeur</th><th>Expiration</th><th>État</th></tr></thead>
+        <tbody>
+        {% for l in logiciels %}
+          <tr><td><b>{{ l.nom }}</b>{% if l.version %}<span class="sous mono">{{ l.version }}</span>{% endif %}</td><td class="muted">{{ l.editeur|default:"—" }}</td>
+              <td class="num">{{ l.expiration|date:"d M Y"|default:"—" }}</td><td><span class="chip chip-{{ l.chip }}">{{ l.etat }}</span></td></tr>
+        {% empty %}<tr><td colspan="4" class="vide" style="padding:var(--g-md) var(--g-lg)">Aucune licence ni logiciel suivi sur cet équipement.</td></tr>{% endfor %}
+        </tbody>
+      </table>
+    </article>
+
+    <article class="carte">
+      <header><h2>Historique</h2></header>
+      <ol class="chronologie">
+        {% for h in historique %}
+        <li><span class="rond"><span class="ms">{{ h.icone }}</span></span>
+          <div class="corps"><div>{% if h.url %}<a href="{{ h.url }}"><b>{{ h.titre }}</b></a>{% else %}<b>{{ h.titre }}</b>{% endif %}<span class="small muted">{{ h.detail }}</span></div>
+          <span class="small muted num" style="white-space:nowrap">{{ h.date|date:"d M Y" }}</span></div></li>
+        {% empty %}<li class="vide">Aucun événement enregistré.</li>{% endfor %}
+      </ol>
+    </article>
+  </div>
+
+  <div class="c4" style="display:flex;flex-direction:column;gap:var(--g-lg)">
+    <article class="carte">
+      <header><h2>Affectation actuelle</h2>{% if aff %}<a class="lien" href="{% url 'affectation_detail' aff.pk %}">{{ aff.numero }}</a>{% endif %}</header>
+      {% if beneficiaire %}
+        <div class="personne"><span class="pm-avatar">{{ initiales }}</span>
+          <div><b>{{ beneficiaire.get_full_name|default:beneficiaire.username }}</b><span class="small muted">{{ beneficiaire.fonction|default:"" }}{% if beneficiaire.service %} · {{ beneficiaire.service }}{% endif %}</span></div></div>
+        <div>
+          <div class="ligne-info"><span>Entité</span><span>{{ aff.entite.nom }}</span></div>
+          <div class="ligne-info"><span>Emplacement</span><span>{{ e.localisation|default:"—" }}</span></div>
+          <div class="ligne-info"><span>Type</span><span>{{ aff.get_type_display }}</span></div>
+          <div class="ligne-info"><span>Depuis le</span><span>{{ aff.date_debut|date:"d M Y" }}</span></div>
+          {% if aff.date_retour_prevue %}<div class="ligne-info"><span>Retour prévu</span><span>{{ aff.date_retour_prevue|date:"d M Y" }}</span></div>{% endif %}
+        </div>
+        <div class="actions">
+          <details class="action-depliable"><summary class="btn"><span class="ms">keyboard_return</span>Restituer</summary>
+            <form method="post" action="{% url 'equipement_restituer' e.pk %}" class="formulaire">{% csrf_token %}
+              <label>État au retour<select name="etat">{% for v, l in etats %}<option value="{{ v }}"{% if v == e.etat %} selected{% endif %}>{{ l }}</option>{% endfor %}</select></label>
+              <label>Réserves<input type="text" name="reserves" placeholder="facultatif"></label>
+              <button class="btn btn-primaire"><span class="ms">check</span>Confirmer la restitution</button>
+            </form></details>
+          <details class="action-depliable"><summary class="btn"><span class="ms">swap_horiz</span>Réaffecter</summary>
+        <form method="post" action="{% url 'equipement_affecter' e.pk %}" class="formulaire">{% csrf_token %}
+          {% if aff %}<input type="hidden" name="reaffecter" value="1">{% endif %}
+          <label>Bénéficiaire<input type="text" name="beneficiaire" list="liste-utilisateurs" required placeholder="Nom ou identifiant…" autocomplete="off"></label>
+          <div class="grille" style="grid-template-columns:1fr 1fr;gap:var(--g-sm)">
+            <label>Type<select name="type" onchange="this.form.querySelector('.retour').hidden = this.value !== 'PROVISOIRE'">
+              <option value="DEFINITIVE">Définitive</option><option value="PROVISOIRE">Provisoire (prêt)</option></select></label>
+            <label class="retour" hidden>Retour prévu<input type="date" name="date_retour"></label>
+          </div>
+          <label>Motif<input type="text" name="motif" placeholder="facultatif"></label>
+          <button class="btn btn-primaire"><span class="ms">assignment_ind</span>{% if aff %}Réaffecter{% else %}Affecter{% endif %}</button>
+        </form></details>
+        </div>
+      {% else %}<p class="vide">{% if aff %}Affectation {{ aff.numero }} en cours de validation.{% else %}Équipement non attribué.{% endif %}</p>
+        {% if disponible and not aff %}<details class="action-depliable" open><summary class="btn btn-primaire"><span class="ms">assignment_ind</span>Affecter</summary>
+        <form method="post" action="{% url 'equipement_affecter' e.pk %}" class="formulaire">{% csrf_token %}
+          {% if aff %}<input type="hidden" name="reaffecter" value="1">{% endif %}
+          <label>Bénéficiaire<input type="text" name="beneficiaire" list="liste-utilisateurs" required placeholder="Nom ou identifiant…" autocomplete="off"></label>
+          <div class="grille" style="grid-template-columns:1fr 1fr;gap:var(--g-sm)">
+            <label>Type<select name="type" onchange="this.form.querySelector('.retour').hidden = this.value !== 'PROVISOIRE'">
+              <option value="DEFINITIVE">Définitive</option><option value="PROVISOIRE">Provisoire (prêt)</option></select></label>
+            <label class="retour" hidden>Retour prévu<input type="date" name="date_retour"></label>
+          </div>
+          <label>Motif<input type="text" name="motif" placeholder="facultatif"></label>
+          <button class="btn btn-primaire"><span class="ms">assignment_ind</span>{% if aff %}Réaffecter{% else %}Affecter{% endif %}</button>
+        </form></details>
+        {% elif not disponible %}<p class="small muted" style="margin:0">Statut « {{ e.statut_libelle }} » : l'équipement ne peut pas être affecté.</p>{% endif %}
+        {% if mouvement_en_cours %}
+          <p class="small" style="margin:0"><span class="ms ms-sm t-info">local_shipping</span> Transfert <a class="lien" href="{% url 'mouvement_detail' mouvement_en_cours.pk %}">{{ mouvement_en_cours.numero }}</a> en cours vers « {{ mouvement_en_cours.entite_destination.nom|default:"—" }} » ({{ mouvement_en_cours.get_statut_display|lower }}){% if mouvement_en_cours.date_prevue %}, prévu le {{ mouvement_en_cours.date_prevue|date:"d/m/Y" }}{% endif %}{% if mouvement_en_cours.beneficiaire_prevu %}, puis affectation à {{ mouvement_en_cours.beneficiaire_prevu }}{% endif %}.</p>
+        {% elif not aff and e.statut != 'REFORME' %}
+          <p class="small muted" style="margin:0">Seuls les utilisateurs de « {{ e.entite.nom }} » (et de ses sous-entités) peuvent recevoir cet équipement{% if not utilisateurs_actifs %} — aucun pour l'instant{% endif %}. Pour un utilisateur d'une autre entité, transférez d'abord l'équipement.</p>
+          <a class="btn" href="{% url 'equipement_transferer' e.pk %}"><span class="ms">local_shipping</span>Transférer vers une autre entité</a>
+        {% endif %}
+      {% endif %}
+      <datalist id="liste-utilisateurs">{% for u in utilisateurs_actifs %}<option value="{{ u.get_full_name|default:u.username }} ({{ u.username }})">{% if u.entite %}{{ u.entite.nom }}{% endif %}</option>{% endfor %}</datalist>
+    </article>
+
+    <article class="carte">
+      <header><h2>Historique des affectations</h2><span class="small muted">{{ historique_affectations|length }}</span></header>
+      {% if historique_affectations %}
+      <ol class="chronologie">
+        {% for h in historique_affectations %}
+        <li><span class="rond"{% if h.en_cours %} style="background:var(--success-container);color:var(--on-success-container)"{% endif %}><span class="ms">{% if h.en_cours %}person{% else %}history{% endif %}</span></span>
+          <div class="corps"><div><a href="{% url 'affectation_detail' h.aff.pk %}"><b>{{ h.beneficiaires }}</b></a>
+            <span class="small muted">{{ h.aff.numero }} · {{ h.aff.get_type_display }} · {{ h.aff.get_statut_display }}{% if h.etat_retour %} · rendu {{ h.etat_retour|lower }}{% endif %}</span></div>
+          <span class="small muted num" style="white-space:nowrap;text-align:right">{{ h.debut|date:"d/m/Y" }}<br>{% if h.en_cours %}en cours{% else %}→ {{ h.fin|date:"d/m/Y"|default:"—" }}{% endif %}</span></div></li>
+        {% endfor %}
+      </ol>
+      {% else %}<p class="vide">Aucune affectation enregistrée pour cet équipement.</p>{% endif %}
+    </article>
+
+    <article class="carte">
+      <header><h2>Garantie &amp; cycle de vie</h2></header>
+      <div>
+        <div class="ligne-info"><span>Fournisseur</span><span>{{ e.fournisseur|default:"—" }}</span></div>
+        <div class="ligne-info"><span>Date d'achat</span><span>{{ e.date_acquisition|date:"d M Y"|default:"—" }}</span></div>
+        <div class="ligne-info"><span>Fin de garantie</span><span class="{% if e.garantie_expiree or e.garantie_bientot %}t-alerte{% endif %}">{{ e.fin_garantie|date:"d M Y"|default:"—" }}{% if e.garantie_expiree %} (expirée){% endif %}</span></div>
+        <div class="ligne-info"><span>État</span><span>{{ e.get_etat_display }}</span></div>
+      </div>
+      {% if amort %}
+      <div>
+        <div style="display:flex;justify-content:space-between;font-size:12px;margin-bottom:4px"><span class="muted">Amortissement (36 mois)</span><b class="num">{{ amort.pct }} %</b></div>
+        <div class="progression"><div style="width:{{ amort.pct }}%"></div></div>
+        <div class="small muted" style="margin-top:6px">Renouvellement envisageable : {{ amort.fin|date:"F Y" }}</div>
+      </div>
+      {% endif %}
+    </article>
+
+    {% if e.observations %}<article class="carte"><header><h2>Observations</h2></header><p style="margin:0;white-space:pre-line">{{ e.observations }}</p></article>{% endif %}
+  </div>
+</section>
+{% endblock %}

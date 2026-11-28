@@ -1,0 +1,107 @@
+{% extends "gestion/base.html" %}
+{% block titre %}Import GLPI{% endblock %}
+{% block contenu %}
+<section class="titre-page">
+  <div>
+    <h1>Import depuis GLPI</h1>
+    <p>Reprise des entités, lieux, utilisateurs, matériels, garanties, affectations et licences, depuis la base MySQL de GLPI ou son API REST.</p>
+  </div>
+</section>
+
+<form method="post" enctype="multipart/form-data" class="grille g12">{% csrf_token %}
+  <article class="carte c7">
+    <header><h2>1. Source GLPI</h2>
+      <div class="bascule">
+        <a href="#" onclick="choisirSource('dump');return false" id="src-dump" class="{% if cfg.source == 'dump' %}actif{% endif %}"><span class="ms ms-sm">description</span>Sauvegarde SQL</a>
+        <a href="#" onclick="choisirSource('mysql');return false" id="src-mysql" class="{% if cfg.source == 'mysql' %}actif{% endif %}"><span class="ms ms-sm">database</span>Base MySQL</a>
+        <a href="#" onclick="choisirSource('api');return false" id="src-api" class="{% if cfg.source == 'api' %}actif{% endif %}"><span class="ms ms-sm">api</span>API REST</a>
+      </div>
+    </header>
+    <input type="hidden" name="source" id="source" value="{{ cfg.source }}">
+    <div class="formulaire" id="bloc-dump"{% if cfg.source != 'dump' %} hidden{% endif %}>
+      <label>Fichier .sql exporté de GLPI (phpMyAdmin › Exporter, ou mysqldump)<input type="file" name="dump" accept=".sql"></label>
+      {% if cfg.dump_nom %}<div class="small muted">Sauvegarde en place : <b>{{ cfg.dump_nom }}</b> — choisir un fichier seulement pour la remplacer.</div>{% endif %}
+      <p class="small muted" style="margin:0">Le fichier est seulement lu (aucune requête n'est exécutée). Il est conservé hors des dossiers publics du serveur.</p>
+    </div>
+    <div class="formulaire" id="bloc-mysql"{% if cfg.source != 'mysql' %} hidden{% endif %}>
+      <div class="grille" style="grid-template-columns:3fr 1fr;gap:var(--g-md)">
+        <label>Serveur MySQL / MariaDB de GLPI<input type="text" name="db_hote" value="{{ cfg.db_hote }}" placeholder="adresse IP ou nom du serveur GLPI"></label>
+        <label>Port<input type="text" name="db_port" value="{{ cfg.db_port }}"></label>
+      </div>
+      <div class="grille" style="grid-template-columns:1fr 1fr;gap:var(--g-md)">
+        <label>Base de données<input type="text" name="db_base" value="{{ cfg.db_base }}"></label>
+        <label>Préfixe des tables<input type="text" name="db_prefixe" value="{{ cfg.db_prefixe }}"></label>
+      </div>
+      <div class="grille" style="grid-template-columns:1fr 1fr;gap:var(--g-md)">
+        <label>Utilisateur MySQL (lecture seule)<input type="text" name="db_utilisateur" value="{{ cfg.db_utilisateur }}" autocomplete="off"></label>
+        <label>Mot de passe<input type="password" name="db_mot_de_passe" placeholder="{% if cfg.db_mot_de_passe %}•••••••• (inchangé si vide){% endif %}" autocomplete="new-password"></label>
+      </div>
+    </div>
+    <details class="small muted" id="aide-mysql"{% if cfg.source != 'mysql' %} hidden{% endif %}>
+      <summary class="lien" style="cursor:pointer">Préparer l'accès à la base GLPI</summary>
+      <p>Sur le serveur MySQL de GLPI, créer un compte en <b>lecture seule</b> autorisé depuis ParcMaster (192.168.8.41) :</p>
+      <pre class="mono" style="white-space:pre-wrap;background:var(--surface-low);padding:var(--g-sm);border-radius:var(--r)">CREATE USER 'parcmaster'@'192.168.8.41' IDENTIFIED BY 'mot-de-passe';
+GRANT SELECT ON glpi.* TO 'parcmaster'@'192.168.8.41';</pre>
+      <p>Vérifier aussi que MySQL écoute sur le réseau (<code>bind-address</code> dans la configuration MariaDB) et que le pare-feu laisse passer le port 3306 depuis 192.168.8.41. ParcMaster ouvre sa session en lecture seule : il n'écrit jamais dans GLPI.</p>
+    </details>
+    <div class="formulaire" id="bloc-api"{% if cfg.source != 'api' %} hidden{% endif %}>
+      <label>Adresse du serveur GLPI<input type="text" name="url" value="{{ cfg.url }}" placeholder="https://glpi.entreprise.dz"></label>
+      <label>Jeton d'application (App-Token)<input type="password" name="app_token" placeholder="{% if cfg.app_token %}•••••••• (inchangé si vide){% else %}facultatif selon la configuration de l'API{% endif %}" autocomplete="off"></label>
+      <label>Jeton d'API de l'utilisateur (user_token)<input type="password" name="user_token" placeholder="{% if cfg.user_token %}•••••••• (inchangé si vide){% else %}obligatoire{% endif %}" autocomplete="off"></label>
+      <label class="case"><input type="checkbox" name="verifier_ssl"{% if cfg.verifier_ssl %} checked{% endif %}> Vérifier le certificat HTTPS du serveur GLPI</label>
+    </div>
+    <script>
+      function choisirSource(s) {
+        document.getElementById("source").value = s;
+        for (const id of ["bloc-mysql", "aide-mysql"]) document.getElementById(id).hidden = s !== "mysql";
+        document.getElementById("bloc-api").hidden = s !== "api";
+        document.getElementById("bloc-dump").hidden = s !== "dump";
+        for (const x of ["dump", "mysql", "api"]) document.getElementById("src-" + x).classList.toggle("actif", s === x);
+      }
+    </script>
+    <div class="actions">
+      <button class="btn" name="action" value="enregistrer"><span class="ms">save</span>Enregistrer</button>
+      <button class="btn" name="action" value="tester"><span class="ms">network_check</span>Tester la connexion</button>
+    </div>
+  </article>
+
+  <article class="carte c5">
+    <header><h2>2. Données à importer</h2></header>
+    <div class="formulaire">
+      <label class="case"><input type="checkbox" name="organisation"{% if options.organisation %} checked{% endif %}> Entités, lieux et fournisseurs</label>
+      <label class="case"><input type="checkbox" name="utilisateurs"{% if options.utilisateurs %} checked{% endif %}> Utilisateurs (complète les comptes existants)</label>
+      <div class="small muted" style="margin-top:4px">Matériel (avec garanties et valeurs d'achat) :</div>
+      <div class="grille" style="grid-template-columns:1fr 1fr;gap:4px var(--g-md)">
+        {% for code, m in materiels %}<label class="case"><input type="checkbox" name="materiel_{{ code }}"{% if code in options.materiels %} checked{% endif %}> {{ m.0 }}s</label>{% endfor %}
+      </div>
+      <label class="case"><input type="checkbox" name="affectations"{% if options.affectations %} checked{% endif %}> Reprendre les affectations aux utilisateurs</label>
+      <label class="case"><input type="checkbox" name="licences"{% if options.licences %} checked{% endif %}> Licences logicielles</label>
+      <label>Correspondances d'entités imposées (une par ligne : <code>nom GLPI = code ParcMaster</code>)
+        <textarea name="correspondances" rows="3" placeholder="Unité Hammadi = U-REGHAIA" style="font:400 13px var(--f-mono);background:var(--surface-low);border:1px solid rgba(188,201,198,.6);border-radius:var(--r);padding:8px 12px">{{ options.correspondances_texte }}</textarea></label>
+      <label>Entité ParcMaster qui reçoit l'entité racine de GLPI
+        <select name="entite_racine"><option value="">Entité racine existante (ou création)</option>
+          {% for e in entites %}<option value="{{ e.code }}"{% if options.entite_racine == e.code %} selected{% endif %}>{{ e.nom }}</option>{% endfor %}</select></label>
+    </div>
+    <div class="actions">
+      <button class="btn" name="action" value="simulation"><span class="ms">science</span>Simulation</button>
+      <button class="btn btn-primaire" name="action" value="importer" onclick="return confirm('Lancer l\'import ? Les objets déjà importés seront mis à jour, sans doublon.')"><span class="ms">move_to_inbox</span>Importer</button>
+    </div>
+    <p class="small muted" style="margin:0">La simulation lit tout GLPI et affiche ce qui serait créé, sans rien enregistrer. L'import peut être relancé : il met à jour les objets déjà importés sans écraser les statuts et affectations modifiés depuis dans ParcMaster.</p>
+  </article>
+</form>
+
+<section class="carte table-carte">
+  <header style="padding:var(--g-lg) var(--g-lg) var(--g-md)"><h2>Historique des imports</h2></header>
+  <table class="tableau">
+    <thead><tr><th>Date</th><th>Type</th><th>Statut</th><th>Lancé par</th><th>Durée</th><th></th></tr></thead>
+    <tbody>
+    {% for j in imports %}
+      <tr><td class="num">{{ j.date_creation|date:"d/m/Y H:i" }}</td><td>{% if j.simulation %}Simulation{% else %}Import{% endif %}</td>
+        <td><span class="chip chip-{% if j.statut == 'TERMINE' %}succes{% elif j.statut == 'ECHEC' %}erreur{% else %}info{% endif %}">{{ j.get_statut_display }}</span></td>
+        <td>{{ j.lance_par|default:"—" }}</td><td class="num">{% if j.date_fin and j.date_debut %}{{ j.date_debut|timesince:j.date_fin }}{% else %}—{% endif %}</td>
+        <td><a class="lien" href="{% url 'glpi_import_detail' j.pk %}">Détails</a></td></tr>
+    {% empty %}<tr><td colspan="6" class="vide" style="text-align:center;padding:24px">Aucun import pour l'instant.</td></tr>{% endfor %}
+    </tbody>
+  </table>
+</section>
+{% endblock %}

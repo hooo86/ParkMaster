@@ -1,0 +1,36 @@
+{% load static humanize %}
+<aside class="pm-sidebar">
+  <div class="pm-sidebar-top">
+    <a href="{% url 'accueil' %}" class="pm-brand">
+      <img src="{% static 'img/logo-parcmaster.png' %}" alt=""><span>Parc<b>Master</b></span>
+    </a>
+    <nav class="pm-nav" aria-label="Navigation principale">
+      <a href="{% url 'accueil' %}" class="{% if pm_page == 'accueil' %}actif{% endif %}"><span><span class="ms">dashboard</span>Tableau de bord</span></a>
+      <a href="{% url 'equipement_liste' %}" class="{% if pm_page == 'equipements' %}actif{% endif %}"><span><span class="ms">devices</span>Équipements</span></a>
+      <a href="{% url 'ticket_liste' %}" class="{% if pm_page == 'tickets' %}actif{% endif %}"><span><span class="ms">confirmation_number</span>Tickets &amp; pannes</span>{% if nb_tickets_ouverts %}<span class="pm-pastille">{{ nb_tickets_ouverts }}</span>{% endif %}</a>
+      <a href="{% url 'admin:operations_affectation_changelist' %}" class="{% if pm_page == 'affectations' %}actif{% endif %}"><span><span class="ms">assignment_ind</span>Affectations</span></a>
+      <a href="{% url 'admin:operations_mouvement_changelist' %}" class="{% if pm_page == 'mouvements' %}actif{% endif %}"><span><span class="ms">local_shipping</span>Mouvements &amp; achats</span></a>
+      <a href="{% url 'admin:inventaire_licence_changelist' %}" class="{% if pm_page == 'licences' %}actif{% endif %}"><span><span class="ms">verified_user</span>Licences</span></a>
+    </nav>
+    <div class="pm-section">
+      <div class="pm-section-titre">Postes clients</div>
+      <a href="{% url 'admin:postes_agent_changelist' %}" class="{% if pm_page == 'agents' %}actif{% endif %}"><span class="ms ms-sm">monitor_heart</span>Postes supervisés{% if nb_alertes %}<span class="pm-pastille" style="margin-left:auto">{{ nb_alertes }}</span>{% endif %}</a>
+      <a href="{% url 'admin:postes_deploiement_changelist' %}" class="{% if pm_page == 'deploiements' %}actif{% endif %}"><span class="ms ms-sm">install_desktop</span>Déploiements</a>
+      <a href="{% url 'agent_telechargement' %}" class="{% if pm_page == 'agent' %}actif{% endif %}"><span class="ms ms-sm">download</span>Installer l'agent</a>
+    </div>
+    <div class="pm-section">
+      <div class="pm-section-titre">Organisation</div>
+      <a href="{% url 'admin:comptes_utilisateur_changelist' %}" class="{% if pm_page == 'utilisateurs' %}actif{% endif %}"><span class="ms ms-sm">group</span>Utilisateurs</a>
+      <a href="{% url 'admin:core_entite_changelist' %}" class="{% if pm_page == 'sites' %}actif{% endif %}"><span class="ms ms-sm">location_on</span>Sites &amp; entités</a>
+      <a href="{% url 'admin:kb_kbarticle_changelist' %}" class="{% if pm_page == 'kb' %}actif{% endif %}"><span class="ms ms-sm">menu_book</span>Base de connaissances</a>
+      {% if user.est_super_admin %}<a href="{% url 'ad_config' %}" class="{% if pm_page == 'ad' %}actif{% endif %}"><span class="ms ms-sm">domain</span>Active Directory</a>{% endif %}
+      {% if user.est_super_admin %}<a href="{% url 'glpi_import' %}" class="{% if pm_page == 'glpi' %}actif{% endif %}"><span class="ms ms-sm">move_to_inbox</span>Import GLPI</a>{% endif %}
+      <a href="{% url 'admin:index' %}" class="{% if pm_page == 'admin' %}actif{% endif %}"><span class="ms ms-sm">settings</span>Paramètres</a>
+    </div>
+  </div>
+  <div class="pm-sync">
+    <h3><span class="ms">sync</span>Inventaire auto</h3>
+    <p>{% if nb_agents %}{{ nb_agents }} poste{{ nb_agents|pluralize }} supervisé{{ nb_agents|pluralize }}, {{ nb_agents_en_ligne }} en ligne.{% if dernier_contact_agent %} Dernier contact {{ dernier_contact_agent|naturaltime }}.{% endif %}{% else %}Aucun agent installé pour l'instant.{% endif %}{% if nb_agents_en_attente %} <b>{{ nb_agents_en_attente }} en attente d'approbation.</b>{% endif %}</p>
+    <a href="{% if nb_agents or nb_agents_en_attente %}{% url 'admin:postes_agent_changelist' %}{% else %}{% url 'agent_telechargement' %}{% endif %}">{% if nb_agents or nb_agents_en_attente %}Voir les postes{% else %}Installer l'agent{% endif %}</a>
+  </div>
+</aside>

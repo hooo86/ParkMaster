@@ -1,0 +1,118 @@
+{% extends "gestion/base.html" %}{% load humanize %}
+{% block titre %}Inventaire des équipements{% endblock %}
+{% block contenu %}
+<section class="titre-page">
+  <div>
+    <h1>Inventaire des équipements</h1>
+    <p class="num">{{ total|intcomma }} actif{{ total|pluralize }} sur {{ nb_entites }} entité{{ nb_entites|pluralize }}</p>
+  </div>
+  <div class="actions">
+    <a class="btn" href="?{{ params }}{% if params %}&amp;{% endif %}export=csv"><span class="ms">download</span>Exporter CSV</a>
+    <a class="btn btn-primaire" href="{{ url_ajout }}"><span class="ms">add</span>Ajouter un équipement</a>
+  </div>
+</section>
+
+<section class="grille g4 serre" aria-label="Résumé des statuts">
+  {% for r in resume %}
+  <a class="carte resume{% if r.actif %} actif{% endif %}" href="?{% if r.cle == 'garantie' %}garantie=30{% else %}groupe={{ r.cle }}{% endif %}">
+    <div><div class="libelle">{{ r.libelle }}</div><div class="valeur">{{ r.n|intcomma }}</div></div>
+    <span class="ms {{ r.couleur }}">{{ r.icone }}</span>
+  </a>
+  {% endfor %}
+</section>
+
+<section class="carte table-carte">
+  <form class="filtres" method="get">
+    {% if f.q %}<input type="hidden" name="q" value="{{ f.q }}">{% endif %}
+    {% if f.tri %}<input type="hidden" name="tri" value="{{ f.tri }}">{% endif %}
+    <select name="categorie" onchange="this.form.submit()" aria-label="Catégorie">
+      <option value="">Toutes catégories</option>
+      {% for code, libelle, cats in familles %}
+      <optgroup label="{{ libelle }}">
+        <option value="f-{{ code }}"{% if choix_cat == "f-"|add:code %} selected{% endif %}>{{ libelle }} — tout</option>
+        {% for c, n in cats %}<option value="{{ c.pk }}"{% if choix_cat == c.pk|stringformat:"s" %} selected{% endif %}>{{ c.libelle }} ({{ n }})</option>{% endfor %}
+      </optgroup>
+      {% endfor %}
+    </select>
+    <select name="entite" onchange="this.form.submit()" aria-label="Entité">
+      <option value="">Toutes les entités</option>
+      {% for e in entites %}<option value="{{ e.pk }}"{% if f.entite == e.pk|stringformat:'s' %} selected{% endif %}>{{ e.libelle_arbre }}</option>{% endfor %}
+    </select>
+    <select name="statut" onchange="this.form.submit()" aria-label="Statut">
+      <option value="">Tous statuts</option>
+      {% for v, l in statuts %}<option value="{{ v }}"{% if statuts_choisis|length == 1 and v in statuts_choisis %} selected{% endif %}>{{ l }}</option>{% endfor %}
+    </select>
+    {% if f.q or f.famille or f.categorie or f.entite or f.statut or f.groupe or f.garantie %}<a class="lien" href="{% url 'equipement_liste' %}">Réinitialiser</a>{% endif %}
+    <span class="compte num">{{ page_obj|length }} affiché{{ page_obj|length|pluralize }} sur {{ page_obj.paginator.count|intcomma }}</span>
+  </form>
+  <details class="menu-colonnes dans-entete" id="menu-colonnes">
+    <summary hidden>Colonnes affichées</summary>
+    <form method="post" action="{% url 'equipement_colonnes' %}" class="carte compacte">{% csrf_token %}
+      <input type="hidden" name="retour" value="{{ request.GET.urlencode }}">
+      {% for cle, libelle, coche in toutes_colonnes %}<label class="case"><input type="checkbox" name="colonnes" value="{{ cle }}"{% if coche %} checked{% endif %}> {{ libelle }}</label>{% endfor %}
+      <div class="actions"><button class="btn btn-primaire">Appliquer</button><button class="btn" name="defaut" value="1">Par défaut</button></div>
+    </form>
+  </details>
+
+  <form id="form-lot" method="post" action="{% url 'equipement_lot' %}" class="barre-lot" hidden>{% csrf_token %}
+    <input type="hidden" name="retour" value="{{ request.GET.urlencode }}">
+    <b><span id="nb-selection">0</span> sélectionné(s)</b>
+    <select name="action_lot" id="action-lot" onchange="choisirActionLot(this.value)">
+      <option value="">Action…</option>
+      <option value="affecter">Affecter à…</option>
+      <option value="restituer">Restituer</option>
+      <option value="statut">Changer le statut…</option>
+      <option value="etat">Changer l'état…</option>
+      <option value="entite">Changer d'entité…</option>
+      <option value="export">Exporter en CSV</option>
+    </select>
+    <input class="valeur-lot" data-action="affecter" name="valeur_affecter" list="liste-utilisateurs" placeholder="Bénéficiaire…" hidden>
+    <select class="valeur-lot" data-action="statut" name="valeur_statut" hidden>{% for v, l in statuts_lot %}<option value="{{ v }}">{{ l }}</option>{% endfor %}</select>
+    <select class="valeur-lot" data-action="etat" name="valeur_etat" hidden>{% for v, l in etats %}<option value="{{ v }}">{{ l }}</option>{% endfor %}</select>
+    <select class="valeur-lot" data-action="entite" name="valeur_entite" hidden>{% for e in entites_lot %}<option value="{{ e.pk }}">{{ e.libelle_arbre }}</option>{% endfor %}</select>
+    <button class="btn btn-primaire" type="submit"><span class="ms">done_all</span>Appliquer</button>
+    <button class="btn" type="button" onclick="toutDecocher()">Annuler la sélection</button>
+  </form>
+  <datalist id="liste-utilisateurs">{% for u in utilisateurs_actifs %}<option value="{{ u.get_full_name|default:u.username }} ({{ u.username }})"></option>{% endfor %}</datalist>
+
+  <div style="overflow-x:auto">
+  <table class="tableau">
+    <thead><tr>
+      <th style="width:36px"><input type="checkbox" id="tout-cocher" title="Tout sélectionner sur cette page" onchange="toutCocher(this.checked)"></th>
+      {% for c in colonnes %}<th>{% if c.triable %}<a class="tri {{ c.sens }}" href="{{ c.url }}">{{ c.libelle }}<span class="ms ms-sm">{% if c.sens == 'asc' %}arrow_upward{% elif c.sens == 'desc' %}arrow_downward{% else %}unfold_more{% endif %}</span></a>{% else %}{{ c.libelle }}{% endif %}</th>{% endfor %}
+      <th class="col-outils"><button type="button" class="outil-colonnes" title="Colonnes affichées" aria-label="Colonnes affichées" aria-controls="menu-colonnes"
+        onclick="var m=document.getElementById('menu-colonnes'); m.open=!m.open"><span class="ms ms-sm">view_column</span></button></th></tr></thead>
+    <tbody>
+    {% for e in page_obj %}
+      <tr data-href="{% url 'equipement_detail' e.pk %}">
+        <td><input type="checkbox" class="selection" name="ids" value="{{ e.pk }}" form="form-lot" onchange="majSelection()"></td>
+        {% for c in colonnes %}{% include "gestion/_cellule_equipement.html" with cle=c.cle %}{% endfor %}
+        <td><a class="lien" href="{% url 'equipement_detail' e.pk %}">Ouvrir</a></td>
+      </tr>
+    {% empty %}
+      <tr><td colspan="{{ nb_colonnes }}" class="vide" style="text-align:center;padding:32px">Aucun équipement ne correspond à ces critères.</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  <footer class="pied-table">
+    <span>Page {{ page_obj.number }} sur {{ page_obj.paginator.num_pages }}</span>
+    <div class="actions">
+      <a class="btn" {% if page_obj.has_previous %}href="?{{ params }}&amp;page={{ page_obj.previous_page_number }}"{% else %}aria-disabled="true"{% endif %}>Précédent</a>
+      <a class="btn" {% if page_obj.has_next %}href="?{{ params }}&amp;page={{ page_obj.next_page_number }}"{% else %}aria-disabled="true"{% endif %}>Suivant</a>
+    </div>
+  </footer>
+</section>
+<script>
+function majSelection() {
+  var n = document.querySelectorAll(".selection:checked").length;
+  document.getElementById("nb-selection").textContent = n;
+  document.getElementById("form-lot").hidden = n === 0;
+}
+function toutCocher(v) { document.querySelectorAll(".selection").forEach(function (c) { c.checked = v; }); majSelection(); }
+function toutDecocher() { document.getElementById("tout-cocher").checked = false; toutCocher(false); }
+function choisirActionLot(a) {
+  document.querySelectorAll(".valeur-lot").forEach(function (x) { x.hidden = x.dataset.action !== a; });
+}
+</script>
+{% endblock %}

@@ -1,0 +1,33 @@
+{% extends "admin/base_site.html" %}
+{% block breadcrumbs %}<div class="breadcrumbs"><a href="{% url 'admin:index' %}">Accueil</a> › <a href="{{ url_liste }}">{{ opts.verbose_name_plural|capfirst }}</a> › Colonnes</div>{% endblock %}
+{% block content %}
+<form method="post" class="module" style="padding:var(--g-lg);max-width:640px;display:flex;flex-direction:column;gap:var(--g-md)">{% csrf_token %}
+  <p class="muted" style="margin:0">Cochez les colonnes à afficher dans la liste « {{ opts.verbose_name_plural }} » et réglez leur ordre avec les flèches. Ce choix ne concerne que vous. Dans la liste, cliquez sur l'en-tête d'une colonne pour trier.</p>
+  <ul id="colonnes" style="list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:4px">
+    {% for l in lignes %}
+    <li data-nom="{{ l.nom }}" style="display:flex;align-items:center;gap:var(--g-sm);padding:6px 10px;border:1px solid var(--border);border-radius:var(--r);background:var(--surface-lowest)">
+      <label style="display:flex;align-items:center;gap:var(--g-sm);flex:1;cursor:pointer;font-weight:500;padding:0;color:var(--on-surface)">
+        <input type="checkbox" name="colonnes" value="{{ l.nom }}"{% if l.coche %} checked{% endif %}> {{ l.libelle }}</label>
+      <button type="button" class="pm-icone" onclick="deplacer(this,-1)" title="Monter" style="border:0;background:none;cursor:pointer"><span class="ms ms-sm">arrow_upward</span></button>
+      <button type="button" class="pm-icone" onclick="deplacer(this,1)" title="Descendre" style="border:0;background:none;cursor:pointer"><span class="ms ms-sm">arrow_downward</span></button>
+    </li>
+    {% endfor %}
+  </ul>
+  <input type="hidden" name="ordre" id="ordre">
+  <p class="small muted" style="margin:0">Colonnes par défaut : {{ defaut|join:", " }}.</p>
+  <div style="display:flex;gap:var(--g-sm);flex-wrap:wrap">
+    <input type="submit" value="Enregistrer">
+    <button type="submit" name="action" value="defaut" class="button" style="background:var(--surface-lowest);color:var(--on-surface);border:1px solid var(--outline-variant)">Revenir aux colonnes par défaut</button>
+    <a href="{{ url_liste }}" class="button cancel-link" style="background:var(--surface-lowest);border:1px solid var(--outline-variant)">Annuler</a>
+  </div>
+</form>
+<script>
+function deplacer(b, sens) {
+  var li = b.closest("li"), cible = sens < 0 ? li.previousElementSibling : li.nextElementSibling;
+  if (cible) { if (sens < 0) { cible.before(li); } else { cible.after(li); } }
+}
+document.getElementById("colonnes").closest("form").addEventListener("submit", function () {
+  document.getElementById("ordre").value = Array.from(document.querySelectorAll("#colonnes li")).map(function (li) { return li.dataset.nom; }).join(",");
+});
+</script>
+{% endblock %}

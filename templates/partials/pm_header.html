@@ -1,0 +1,25 @@
+{% load static %}
+    <header class="pm-header">
+      <form class="pm-recherche" action="{% if recherche_action %}{{ recherche_action }}{% else %}{% url 'equipement_liste' %}{% endif %}" role="search">
+        <label class="sr-only" for="recherche">Rechercher</label>
+        <span class="ms">search</span>
+        <input id="recherche" type="search" name="q" value="{% if not request.path|slice:':7' == '/admin/' %}{{ request.GET.q }}{% endif %}" placeholder="{{ recherche_placeholder|default:'Rechercher un équipement (code, n° de série, IP, modèle)…' }}">
+      </form>
+      <div class="pm-header-droite">
+        <a class="btn-rond btn" href="{% url 'admin:support_ticket_add' %}" title="Créer un ticket"><span class="ms" style="color:#fff">add</span></a>
+        <a class="pm-icone" href="{% url 'admin:postes_alertesupervision_changelist' %}?ouverte=1" title="Alertes de supervision">
+          <span class="ms ms-lg">notifications</span>{% if nb_alertes %}<span class="pm-pastille">{{ nb_alertes }}</span>{% endif %}
+        </a>
+        <a class="pm-icone" href="{% url 'ticket_liste' %}" title="Tickets"><span class="ms ms-lg">mail</span></a>
+        <div class="pm-utilisateur">
+          <span class="pm-avatar">{{ initiales_utilisateur }}</span>
+          <div>
+            <div class="nom">{{ user.get_full_name|default:user.username }}</div>
+            <div class="role">{{ role_libelle }}</div>
+          </div>
+          <form method="post" action="{% url 'logout' %}">{% csrf_token %}
+            <button class="pm-icone" style="border:0;background:none;cursor:pointer" title="Se déconnecter"><span class="ms">logout</span></button>
+          </form>
+        </div>
+      </div>
+    </header>

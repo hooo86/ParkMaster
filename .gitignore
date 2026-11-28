@@ -1,0 +1,20 @@
+# Secrets et configuration locale
+.env
+*.key
+*.pem
+*.crt
+.claude/
+
+# Données (bases, imports, installateurs, fichiers déposés)
+*.sqlite3
+*.sql
+*.sql.gz
+media/
+paquets_prives/
+imports_prives/
+staticfiles/
+
+# Python
+.venv/
+__pycache__/
+*.pyc

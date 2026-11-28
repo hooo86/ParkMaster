@@ -1,0 +1,69 @@
+{% extends "gestion/base.html" %}
+{% block titre %}Active Directory{% endblock %}
+{% block contenu %}
+<section class="titre-page">
+  <div>
+    <h1>Active Directory</h1>
+    <p>Import des comptes de l'annuaire, rattachement à l'unité de leur OU, et connexion avec le mot de passe Windows.</p>
+  </div>
+  <div class="actions">
+    <a class="btn" href="{% url 'admin:comptes_utilisateur_changelist' %}?source__exact=AD"><span class="ms">group</span>{{ stats.ad }} compte{{ stats.ad|pluralize }} AD</a>
+    <a class="btn" href="{% url 'admin:comptes_mappinggroupead_changelist' %}"><span class="ms">badge</span>Groupes AD → rôles</a>
+  </div>
+</section>
+
+<form method="post" class="grille g12">{% csrf_token %}
+  <article class="carte c7">
+    <header><h2>Connexion à l'annuaire</h2></header>
+    <div class="formulaire">
+      {% for cle, libelle, valeur in champs %}<label>{{ libelle }}<input type="text" name="{{ cle }}" value="{{ valeur }}"></label>{% endfor %}
+      <label>Mot de passe du compte de service<input type="password" name="AD_BIND_PASSWORD" autocomplete="new-password" placeholder="{% if cfg.mot_de_passe_defini %}•••••••• (inchangé si vide){% else %}obligatoire{% endif %}"></label>
+      <label class="case"><input type="checkbox" name="AD_ENABLED"{% if cfg.AD_ENABLED %} checked{% endif %}> Autoriser la connexion à ParcMaster avec le mot de passe Active Directory</label>
+    </div>
+    <div class="actions">
+      <button class="btn" name="action" value="enregistrer"><span class="ms">save</span>Enregistrer</button>
+      <button class="btn" name="action" value="tester"><span class="ms">network_check</span>Tester</button>
+      <button class="btn" name="action" value="apercu"><span class="ms">visibility</span>Aperçu</button>
+      <button class="btn btn-primaire" name="action" value="synchroniser" onclick="return confirm('Importer / mettre à jour les comptes de l\'annuaire maintenant ?')"><span class="ms">sync</span>Synchroniser</button>
+    </div>
+    <p class="small muted" style="margin:0">Un compte de service en <b>lecture seule</b> suffit (simple utilisateur du domaine). Avec <code>ldaps://</code>, les échanges avec le contrôleur de domaine sont chiffrés. La synchronisation se refait automatiquement toutes les heures.</p>
+  </article>
+
+  <article class="carte c5">
+    <header><h2>Fonctionnement</h2></header>
+    <div>
+      <div class="ligne-info"><span>Unité de l'utilisateur</span><span>OU du même nom</span></div>
+      <div class="ligne-info"><span>Comptes AD importés</span><span>{{ stats.ad }}</span></div>
+      <div class="ligne-info"><span>Sans unité trouvée</span><span class="{% if stats.sans_entite %}t-alerte{% endif %}">{{ stats.sans_entite }}</span></div>
+      <div class="ligne-info"><span>Comptes locaux liés à l'AD</span><span>{{ stats.lies }}</span></div>
+    </div>
+    <p class="small muted" style="margin:0">L'unité est celle dont le nom correspond à l'OU la plus précise du compte (ex. <code>OU=Unité Béjaia</code> → Unité Béjaia ; majuscules, accents, « Unité »/« Antenne » ignorés). À défaut, le champ « Bureau » du compte AD est utilisé.</p>
+    <p class="small muted" style="margin:0"><b>Lier un compte local</b> (ex. <code>admin</code>) à un compte AD : fiche de l'utilisateur › « Compte Active Directory ». La connexion se fait alors avec le mot de passe AD, par l'identifiant local ou l'identifiant AD.</p>
+  </article>
+</form>
+
+{% if apercu %}
+<section class="grille g12">
+  <article class="carte c7">
+    <header><h2>Aperçu de l'annuaire</h2><span class="small muted">lecture seule, rien n'est enregistré</span></header>
+    <div class="grille g4 serre" style="gap:var(--g-sm)">
+      <div class="ligne-info"><span>Comptes</span><span>{{ apercu.total }}</span></div>
+      <div class="ligne-info"><span>Actifs</span><span>{{ apercu.actifs }}</span></div>
+      <div class="ligne-info"><span>Nouveaux</span><span class="t-succes">{{ apercu.nouveaux }}</span></div>
+      <div class="ligne-info"><span>Sans unité</span><span class="{% if apercu.sans_entite %}t-alerte{% endif %}">{{ apercu.sans_entite }}</span></div>
+    </div>
+    <table class="tableau">
+      <thead><tr><th>Unité ParcMaster</th><th>Comptes</th></tr></thead>
+      <tbody>{% for nom, n in apercu.par_entite %}<tr><td>{{ nom }}</td><td class="num">{{ n }}</td></tr>{% endfor %}</tbody>
+    </table>
+  </article>
+  <article class="carte c5">
+    <header><h2>OU sans unité correspondante</h2></header>
+    {% if apercu.ou_inconnues %}
+    <p class="small muted" style="margin:0">Ces comptes seront importés sans unité. Renommez l'OU ou l'unité pour qu'ils correspondent, ou renseignez le champ « Bureau » dans l'AD.</p>
+    <table class="tableau"><tbody>{% for ou, n in apercu.ou_inconnues %}<tr><td class="small">{{ ou }}</td><td class="num">{{ n }}</td></tr>{% endfor %}</tbody></table>
+    {% else %}<p class="vide">Toutes les OU correspondent à une unité.</p>{% endif %}
+  </article>
+</section>
+{% endif %}
+{% endblock %}

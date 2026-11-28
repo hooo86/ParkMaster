@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8">
+<style>
+  @page { size: a4 portrait; margin: 1.6cm 1.5cm 2cm 1.5cm;
+          @frame footer { -pdf-frame-content: pied; bottom: 0.8cm; margin-left: 1.5cm; margin-right: 1.5cm; height: 1cm; } }
+  body { font-family: Helvetica; font-size: 10pt; color: #222; }
+  .entete td { vertical-align: top; }
+  .org { font-size: 10pt; font-weight: bold; }
+  .num { text-align: right; font-size: 9pt; }
+  h1 { text-align: center; font-size: 15pt; margin: 18px 0 4px 0; letter-spacing: 1px; }
+  .ref { text-align: center; font-size: 10pt; color: #555; margin-bottom: 14px; }
+  table.infos { width: 100%; margin-bottom: 12px; }
+  table.infos td { padding: 3px 4px; }
+  table.infos td.l { width: 32%; color: #555; }
+  table.lignes { width: 100%; border: 0.5px solid #888; }
+  table.lignes th { background-color: #e8ecf1; border: 0.5px solid #888; padding: 4px; font-size: 9pt; text-align: left; }
+  table.lignes td { border: 0.5px solid #888; padding: 4px; font-size: 9pt; }
+  .mentions { margin-top: 16px; text-align: justify; }
+  table.sign { width: 100%; margin-top: 26px; }
+  table.sign td { text-align: center; vertical-align: top; height: 90px; border: 0.5px solid #bbb; padding: 6px; font-weight: bold; font-size: 9pt; }
+  .petit { font-size: 8pt; color: #777; }
+</style></head>
+<body>
+<table class="entete"><tr>
+  <td class="org">{% for l in cfg.entete %}{{ l }}<br/>{% endfor %}</td>
+  <td class="num">N° <b>{{ numero }}</b><br/>Date : {{ date|date:"d/m/Y H:i" }}</td>
+</tr></table>
+
+<h1>{{ cfg.titre }}</h1>
+{% if reference %}<div class="ref">Référence de l'opération : {{ reference }}</div>{% endif %}
+
+<table class="infos">
+{% for libelle, valeur in infos %}<tr><td class="l">{{ libelle }}</td><td><b>{{ valeur|default:"—" }}</b></td></tr>{% endfor %}
+</table>
+
+{% if lignes %}
+<table class="lignes">
+  <tr><th style="width:5%">#</th><th style="width:17%">Code inventaire</th><th>Désignation</th><th style="width:17%">N° de série</th>
+  {% for cle, lib in colonnes %}<th>{{ lib }}</th>{% endfor %}</tr>
+  {% for l in lignes %}
+  <tr><td>{{ forloop.counter }}</td><td>{{ l.code }}</td><td>{{ l.designation }}</td><td>{{ l.serie }}</td>
+  {% for cle, lib in colonnes %}<td>{% for k, v in l.items %}{% if k == cle %}{{ v|default:"" }}{% endif %}{% endfor %}</td>{% endfor %}</tr>
+  {% endfor %}
+</table>
+<p class="petit">Nombre d'articles : {{ lignes|length }}</p>
+{% endif %}
+
+{% if texte_libre %}<div class="mentions">{{ texte_libre|linebreaksbr }}</div>{% endif %}
+{% if cfg.mentions %}<div class="mentions">{{ cfg.mentions|linebreaksbr }}</div>{% endif %}
+
+<table class="sign"><tr>
+{% for s in cfg.signataires %}<td>{{ s }}<br/><span class="petit">Nom, date et signature</span></td>{% endfor %}
+</tr></table>
+
+<div id="pied" class="petit">Document {{ numero }} généré le {{ date|date:"d/m/Y à H:i" }}{% if utilisateur.pk %} par {{ utilisateur }}{% endif %} – {{ cfg.entete.0 }}</div>
+</body></html>

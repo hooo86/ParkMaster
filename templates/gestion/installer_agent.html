@@ -1,0 +1,72 @@
+{% extends "gestion/base.html" %}
+{% block titre %}Installer l'agent{% endblock %}
+{% block contenu %}
+<section class="titre-page">
+  <div>
+    <h1>Installer l'agent sur les postes</h1>
+    <p>L'agent remonte l'inventaire et les mesures toutes les {{ intervalle }} minutes, et exécute les déploiements de logiciels.</p>
+  </div>
+  <div class="actions">
+    <a class="btn" href="{{ url_agents }}"><span class="ms">pending_actions</span>Postes à approuver</a>
+  </div>
+</section>
+
+{% if not autorise %}
+<div class="carte"><p style="margin:0">Le téléchargement de l'agent est réservé aux administrateurs, car il contient la clé d'enregistrement des postes.
+Demandez le paquet à votre administrateur d'entité.</p></div>
+{% else %}
+
+{% if not cle_definie %}
+<section class="carte" style="border-color:var(--warning);flex-direction:row;align-items:center;justify-content:space-between">
+  <div style="display:flex;gap:var(--g-md);align-items:center"><span class="ms ms-lg" style="color:var(--warning)">key_off</span>
+    <div><b>Aucune clé d'enregistrement n'est définie.</b><div class="small muted">Les agents ne peuvent pas s'enregistrer tant qu'elle n'existe pas.</div></div></div>
+  {% if user.est_super_admin %}<form method="post" action="{% url 'agent_generer_cle' %}">{% csrf_token %}<button class="btn btn-primaire"><span class="ms">key</span>Générer une clé</button></form>{% endif %}
+</section>
+{% endif %}
+
+<section class="carte">
+  <header><h2>1. Paramètres du paquet</h2></header>
+  <form method="get" class="filtres">
+    <label class="small muted" style="display:flex;flex-direction:column;gap:4px">Adresse du serveur vue par les postes
+      <select name="serveur">{% for s in serveurs %}<option value="{{ s }}"{% if s == serveur %} selected{% endif %}>{{ s }}</option>{% endfor %}</select></label>
+    <label class="small muted" style="display:flex;flex-direction:column;gap:4px">Entité par défaut (si le poste n'est pas encore à l'inventaire)
+      <select name="entite"><option value="">Déduite de la fiche d'inventaire</option>
+        {% for e in entites %}<option value="{{ e.code }}"{% if e.code == entite %} selected{% endif %}>{{ e.nom }} ({{ e.code }})</option>{% endfor %}</select></label>
+    <button class="btn" style="align-self:flex-end"><span class="ms">refresh</span>Appliquer</button>
+  </form>
+  <div class="grille g3" style="gap:var(--g-md)">
+    <div class="ligne-info"><span>Certificat de l'autorité interne</span><span class="{% if certificat %}t-succes{% else %}t-alerte{% endif %}">{% if certificat %}Inclus dans les paquets{% else %}Non configuré{% endif %}</span></div>
+    <div class="ligne-info"><span>Nouveaux postes</span><span>{% if approbation_auto %}Actifs immédiatement{% else %}À approuver dans « Postes supervisés »{% endif %}</span></div>
+    <div class="ligne-info"><span>Clé d'enregistrement</span><span>{% if cle_definie %}{% if cle %}<code class="mono" id="cle" style="filter:blur(4px);cursor:pointer" onclick="this.style.filter=''" title="Cliquer pour afficher">{{ cle }}</code>{% else %}Définie{% endif %}{% else %}—{% endif %}</span></div>
+  </div>
+  {% if user.est_super_admin and cle_definie %}<form method="post" action="{% url 'agent_generer_cle' %}" onsubmit="return confirm('Remplacer la clé ? Les paquets déjà téléchargés ne pourront plus enregistrer de nouveaux postes.')">{% csrf_token %}<button class="lien" style="background:none;border:0;cursor:pointer;padding:0">Régénérer la clé</button></form>{% endif %}
+</section>
+
+<section class="grille g3">
+  <article class="carte">
+    <header><h2><span class="ms t-info">desktop_windows</span> Windows</h2><span class="chip chip-neutre sans-point">Windows 10 / 11, Server 2016+</span></header>
+    <p class="muted" style="margin:0">Archive avec l'agent PowerShell, l'installateur préconfiguré et le certificat. Aucune dépendance à installer.</p>
+    <ol class="small" style="margin:0;padding-left:18px;line-height:22px">
+      <li>Décompresser l'archive sur le poste (ou sur un partage réseau).</li>
+      <li>Clic droit sur <b>installer.cmd</b> › Exécuter en tant qu'administrateur.</li>
+      <li>Approuver le poste dans « Postes supervisés ».</li>
+    </ol>
+    <a class="btn btn-primaire" href="{% url 'agent_windows' %}?serveur={{ serveur|urlencode }}&amp;entite={{ entite|urlencode }}"{% if not cle_definie %} aria-disabled="true"{% endif %}><span class="ms">download</span>Télécharger pour Windows (.zip)</a>
+  </article>
+  <article class="carte">
+    <header><h2><span class="ms t-primaire">terminal</span> Linux</h2><span class="chip chip-neutre sans-point">systemd + python3</span></header>
+    <p class="muted" style="margin:0">Archive avec l'agent Python (bibliothèque standard), le service systemd et le certificat.</p>
+    <pre class="mono" style="margin:0;background:var(--surface-low);padding:var(--g-sm);border-radius:var(--r);white-space:pre-wrap">tar xzf parcmaster-agent-linux.tar.gz
+sudo sh parcmaster-agent-linux/installer-parcmaster.sh</pre>
+    <a class="btn btn-primaire" href="{% url 'agent_linux' %}?serveur={{ serveur|urlencode }}&amp;entite={{ entite|urlencode }}"{% if not cle_definie %} aria-disabled="true"{% endif %}><span class="ms">download</span>Télécharger pour Linux (.tar.gz)</a>
+  </article>
+  <article class="carte">
+    <header><h2><span class="ms t-alerte">policy</span> Déploiement en masse</h2></header>
+    <p class="muted" style="margin:0">Par stratégie de groupe (GPO) : copier le dossier Windows décompressé sur un partage lisible par les ordinateurs du domaine, puis l'ajouter comme <b>script de démarrage</b> de l'ordinateur (<code>installer.cmd</code>). Un poste déjà installé n'est pas réenregistré.</p>
+    <p class="small muted" style="margin:0">Le certificat de l'autorité ParcMaster peut aussi être distribué seul par GPO (Racines de confiance).</p>
+    {% if certificat %}<a class="btn" href="{% url 'agent_certificat' %}"><span class="ms">verified</span>Certificat de l'autorité (.crt)</a>{% endif %}
+  </article>
+</section>
+<p class="small muted" style="margin:0"><span class="ms ms-sm">lock</span> Les paquets contiennent la clé d'enregistrement : ne pas les diffuser hors du service informatique. Un poste enregistré reçoit ensuite son propre jeton ; la clé peut être régénérée à tout moment.</p>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,17 @@
+[Unit]
+Description=ParcInfo (Gunicorn)
+After=network.target postgresql.service
+
+[Service]
+User=parcinfo
+Group=www-data
+WorkingDirectory=/opt/parcinfo/app
+EnvironmentFile=/opt/parcinfo/app/.env
+RuntimeDirectory=parcinfo
+ExecStart=/opt/parcinfo/venv/bin/gunicorn parcinfo.wsgi:application \
+    --bind unix:/run/parcinfo/gunicorn.sock --umask 007 --workers 3 --timeout 60 \
+    --access-logfile - --error-logfile -
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target

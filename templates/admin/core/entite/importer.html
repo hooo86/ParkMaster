@@ -1,0 +1,41 @@
+{% extends "admin/base_site.html" %}
+{% block breadcrumbs %}<div class="breadcrumbs"><a href="{% url 'admin:index' %}">Accueil</a> › <a href="{% url 'admin:core_entite_changelist' %}">Entités</a> › Importer</div>{% endblock %}
+{% block content %}
+<div class="grille g12" style="align-items:start">
+  <form method="post" enctype="multipart/form-data" class="carte c5">{% csrf_token %}
+    <header><h2>Fichier Excel des entités</h2></header>
+    <p class="muted" style="margin:0">Export « Unité opérationnelle » (Odoo) ou tout tableau avec les colonnes
+      <code>Code</code>, <code>Nom</code>, <code>Parent DG</code>, <code>Parent DR</code>, <code>Parent Unité</code>,
+      <code>DG?</code>, <code>DR?</code>, <code>Unité?</code>. Une ligne sans case cochée est une <b>antenne</b>.</p>
+    <div class="formulaire">
+      <label>Fichier (.xlsx)<input type="file" name="fichier" accept=".xlsx"></label>
+      {% if nom_fichier %}<div class="small muted">Fichier en cours : <b>{{ nom_fichier }}</b> (laisser vide pour le réutiliser)</div>{% endif %}
+    </div>
+    <div class="actions">
+      <button class="btn" name="action" value="apercu" type="submit"><span class="ms">visibility</span>Aperçu</button>
+      {% if resultat.simulation %}<button class="btn btn-primaire" name="action" value="importer" type="submit"><span class="ms">account_tree</span>Importer ces {{ resultat.total }} entités</button>{% endif %}
+    </div>
+    <p class="small muted" style="margin:0">Les entités sont reconnues par leur code d'origine (référence externe) : un nouvel import met à jour les noms et rattachements sans créer de doublon. La DG existante devient la racine du fichier.</p>
+  </form>
+
+  <section class="carte c7">
+    {% if resultat %}
+      <header><h2>{% if resultat.simulation %}Aperçu de l'arborescence{% else %}Arborescence importée{% endif %}</h2>
+        <span class="small muted">{{ resultat.total }} entités</span></header>
+      <div class="grille g3 serre" style="gap:var(--g-sm)">
+        <div class="ligne-info"><span>{% if resultat.simulation %}À créer{% else %}Créées{% endif %}</span><span class="t-succes">{{ resultat.compte.crees }}</span></div>
+        <div class="ligne-info"><span>{% if resultat.simulation %}À mettre à jour{% else %}Mises à jour{% endif %}</span><span class="t-info">{{ resultat.compte.maj }}</span></div>
+        <div class="ligne-info"><span>Inchangées</span><span>{{ resultat.compte.inchangees }}</span></div>
+      </div>
+      <ul class="arbre">
+        {% for n in resultat.arbre %}<li style="padding-left:{% widthratio n.niveau 1 24 %}px"><span class="ms ms-sm muted">{% if n.type == "Direction Générale" %}corporate_fare{% elif n.type == "Direction Régionale" %}domain{% elif n.type == "Unité" %}apartment{% else %}cell_tower{% endif %}</span>
+          <b>{{ n.nom }}</b> <span class="chip chip-{% if n.type == 'Antenne' %}neutre{% elif n.type == 'Unité' %}info{% else %}nuit{% endif %} sans-point">{{ n.type }}</span>
+          <code>{{ n.code }}</code>{% if n.nb_enfants %} <span class="small muted">{{ n.nb_enfants }} rattachée{{ n.nb_enfants|pluralize }}</span>{% endif %}</li>{% endfor %}
+      </ul>
+    {% else %}
+      <header><h2>Aperçu</h2></header>
+      <p class="vide">Choisissez le fichier puis cliquez sur « Aperçu » : l'arborescence s'affiche ici avant tout enregistrement.</p>
+    {% endif %}
+  </section>
+</div>
+{% endblock %}

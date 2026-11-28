@@ -1,0 +1,8 @@
+Django>=5.2,<6
+ldap3>=2.9
+xhtml2pdf>=0.2.16
+openpyxl>=3.1
+cryptography>=42
+gunicorn>=23
+psycopg[binary]>=3.2
+PyMySQL>=1.1

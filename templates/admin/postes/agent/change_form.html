@@ -1,0 +1,8 @@
+{% extends "admin/change_form.html" %}
+{% block object-tools-items %}
+  {% if acces_possible %}
+  <li><a class="outil-action principal" href="{% url 'postes_prendre_la_main' original.pk %}" title="Assistance à distance : voir et contrôler la session de l'utilisateur, avec son accord"><span class="ms ms-sm">support_agent</span>Prendre la main</a></li>
+  <li><a class="outil-action" href="{% url 'postes_bureau_a_distance' original.pk %}" title="Bureau à distance (RDP)"><span class="ms ms-sm">desktop_windows</span>Bureau à distance</a></li>
+  {% endif %}
+  {{ block.super }}
+{% endblock %}

@@ -1,0 +1,146 @@
+{% extends "gestion/base.html" %}{% load humanize %}
+{% block titre %}Tableau de bord{% endblock %}
+{% block contenu %}
+<section class="titre-page">
+  <div>
+    <h1>Bonjour, {{ user.first_name|default:user.username }}</h1>
+    <p>Voici l'état opérationnel de votre parc informatique aujourd'hui.</p>
+  </div>
+  <div class="actions">
+    <span class="btn" style="cursor:default"><span class="ms">calendar_today</span>{% now "j F Y" %}</span>
+    <a class="btn" href="{% url 'equipement_liste' %}"><span class="ms">filter_list</span>Filtrer le parc</a>
+  </div>
+</section>
+
+<section class="grille g4" aria-label="Indicateurs clés">
+  <a class="carte kpi" href="{% url 'equipement_liste' %}">
+    <div class="kpi-icone fond-primaire"><span class="ms">devices</span></div>
+    <div>
+      <div class="libelle">Équipements actifs</div>
+      <div class="valeur">{{ kpis.actifs|intcomma }}</div>
+      <div class="tendance t-succes"><span class="ms">trending_up</span>+{{ kpis.actifs_mois }} ce mois</div>
+    </div>
+  </a>
+  <a class="carte kpi" href="{% url 'ticket_liste' %}">
+    <div class="kpi-icone fond-nuit"><span class="ms">confirmation_number</span></div>
+    <div>
+      <div class="libelle">Tickets ouverts</div>
+      <div class="valeur">{{ kpis.tickets }}</div>
+      <div class="tendance muted"><span class="ms">schedule</span>{{ kpis.tickets_semaine }} créé{{ kpis.tickets_semaine|pluralize }} sur 7 jours</div>
+    </div>
+  </a>
+  <a class="carte kpi" href="{% url 'equipement_liste' %}?garantie=90">
+    <div class="kpi-icone fond-alerte"><span class="ms">warning</span></div>
+    <div>
+      <div class="libelle">Alertes garanties (90 j)</div>
+      <div class="valeur">{{ kpis.garanties }}</div>
+      <div class="tendance t-alerte">{{ kpis.garanties_30 }} expiration{{ kpis.garanties_30|pluralize }} &lt; 30 j</div>
+    </div>
+  </a>
+  <div class="carte kpi" style="justify-content:space-between">
+    <div style="display:flex;align-items:center;gap:var(--g-md)">
+      <div class="kpi-icone fond-primaire-c"><span class="ms">check_circle</span></div>
+      <div>
+        <div class="libelle">Disponibilité</div>
+        <div class="valeur">{{ kpis.dispo|floatformat:1 }} %</div>
+        <div class="tendance muted num">{{ kpis.dispo_ok|intcomma }} / {{ kpis.actifs|intcomma }} opérationnels</div>
+      </div>
+    </div>
+    <svg viewBox="0 0 36 36" width="40" height="40" aria-hidden="true">
+      <circle cx="18" cy="18" r="15" fill="none" stroke="#E4E9E7" stroke-width="3.5"></circle>
+      <circle cx="18" cy="18" r="15" fill="none" stroke="#00685F" stroke-width="3.5" pathLength="100" stroke-dasharray="{{ kpis.dispo|stringformat:'s' }} 100" stroke-linecap="round" transform="rotate(-90 18 18)"></circle>
+    </svg>
+  </div>
+</section>
+
+<section class="grille g12">
+  <article class="carte c7">
+    <header><h2>Cycle de vie des équipements</h2><a class="lien" href="{% url 'equipement_liste' %}">Tout voir</a></header>
+    <div class="etapes">
+      {% for e in etapes %}
+      <a class="etape" href="{{ e.url }}">
+        <div class="etape-tete {{ e.fond }}"><b>{{ e.libelle }}</b><span class="num">{{ e.n|intcomma }} actif{{ e.n|pluralize }}</span></div>
+        <div class="etape-montant" title="{{ e.valeur }}">{{ e.valeur_courte }}</div>
+        {% for l in e.lignes %}<div class="etape-ligne"><b title="{{ l.nom }}">{{ l.nom }}</b><span class="muted num">{{ l.n }} unité{{ l.n|pluralize }}</span></div>
+        {% empty %}<div class="vide">—</div>{% endfor %}
+      </a>
+      {% endfor %}
+    </div>
+  </article>
+
+  <article class="carte c5" style="justify-content:space-between">
+    <header><h2>Valeur du parc &amp; acquisitions</h2><a class="lien" href="{% url 'equipement_liste' %}?export=csv">Exporter</a></header>
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:var(--g-md)">
+      <div style="display:flex;flex-direction:column;gap:var(--g-sm)">
+        <div><div class="small muted">Valeur d'acquisition du parc</div><div class="num" style="font:700 20px/28px var(--f-display)">{{ finance.valeur }}</div></div>
+        <div><div class="small muted">Acquis en {{ finance.annee }}</div><div class="num t-primaire" style="font-weight:600;font-size:15px">{{ finance.acquis }} · {{ finance.nb_acquis }} équip.</div></div>
+        <div><div class="small muted">Sous garantie</div><div class="num t-alerte" style="font-weight:600;font-size:15px">{{ finance.sous_garantie|intcomma }} équipement{{ finance.sous_garantie|pluralize }}</div></div>
+      </div>
+      <div style="display:flex;flex-direction:column;align-items:center">
+        <svg viewBox="0 0 140 80" width="160" height="92" aria-hidden="true">
+          <path d="M 15 70 A 55 55 0 0 1 125 70" fill="none" stroke="#E4E9E7" stroke-width="12" stroke-linecap="round"></path>
+          {% if finance.couverture %}<path d="M 15 70 A 55 55 0 0 1 {{ finance.jauge.x|stringformat:'s' }} {{ finance.jauge.y|stringformat:'s' }}" fill="none" stroke="#00685F" stroke-width="12" stroke-linecap="round"></path>{% endif %}
+        </svg>
+        <div style="margin-top:-30px;text-align:center">
+          <div class="num" style="font:700 24px/32px var(--f-display)">{{ finance.couverture }} %</div>
+          <div class="small muted">couverture garantie</div>
+        </div>
+      </div>
+    </div>
+    <div class="barres" aria-label="Acquisitions par mois">
+      {% for m in finance.mois %}<div class="barre" title="{{ m.valeur }}"><div class="{{ m.classe }}" style="height:{{ m.pct|default:3 }}%"></div><span>{{ m.lettre }}</span></div>{% endfor %}
+    </div>
+  </article>
+</section>
+
+<section class="grille g3">
+  <article class="carte">
+    <header><h2>Répartition du parc</h2><a class="lien" href="{% url 'equipement_liste' %}">Détails</a></header>
+    <div style="display:flex;align-items:center;gap:var(--g-md)">
+      <div class="donut">
+        <svg viewBox="0 0 36 36" aria-hidden="true">
+          <circle cx="18" cy="18" r="14" fill="none" stroke="#EAEFED" stroke-width="4.5"></circle>
+          {% for p in parts %}<circle cx="18" cy="18" r="14" fill="none" stroke="{{ p.couleur }}" stroke-width="4.5" pathLength="100" stroke-dasharray="{{ p.pct }} 100" stroke-dashoffset="{{ p.decalage }}"></circle>{% endfor %}
+        </svg>
+        <div><b class="num">{{ kpis.actifs|intcomma }}</b><span>Actifs</span></div>
+      </div>
+      <ul class="legende">
+        {% for p in parts %}<li><a href="{{ p.url }}" style="display:flex;align-items:center;gap:4px"><span class="point" style="background:{{ p.couleur }}"></span>{{ p.libelle }}</a><b class="num">{{ p.n|intcomma }} ({{ p.pct }} %)</b></li>
+        {% empty %}<li class="vide">Aucun équipement enregistré.</li>{% endfor %}
+      </ul>
+    </div>
+  </article>
+
+  <article class="carte">
+    <header><h2>Interventions de l'équipe</h2><a class="lien" href="{% url 'ticket_liste' %}">Tout voir</a></header>
+    <div style="display:flex;flex-direction:column;gap:var(--g-md)">
+      {% for m in equipe %}
+      <div style="display:flex;align-items:center;gap:var(--g-sm)">
+        <span class="pm-avatar sm">{{ m.initiales }}</span>
+        <div style="flex:1;min-width:0">
+          <div style="display:flex;justify-content:space-between;font-size:12px;margin-bottom:4px">
+            <b>{{ m.u.get_full_name|default:m.u.username }}</b><span class="muted num">{{ m.n }} résolu{{ m.n|pluralize }} · {{ m.sla }} % SLA</span>
+          </div>
+          <div class="progression"><div style="width:{{ m.pct }}%;background:{{ m.couleur }}"></div></div>
+        </div>
+      </div>
+      {% empty %}<p class="vide">Aucun ticket résolu ces 30 derniers jours.</p>{% endfor %}
+    </div>
+  </article>
+
+  <article class="carte">
+    <header><h2>À surveiller</h2><a class="lien" href="{% url 'admin:postes_alertesupervision_changelist' %}?ouverte=1">Alertes</a></header>
+    <ul class="liste-echeances">
+      {% for i in echeances %}
+      <li><a href="{{ i.url }}">
+        <span style="display:flex;align-items:center;gap:var(--g-sm);min-width:0">
+          <span class="quand num {{ i.couleur }}">{{ i.quand }}</span>
+          <span style="min-width:0"><b>{{ i.titre|truncatechars:48 }}</b><span class="small muted">{{ i.detail }}</span></span>
+        </span>
+        <span class="ms {{ i.couleur }}">{{ i.icone }}</span>
+      </a></li>
+      {% empty %}<li class="vide">Rien d'urgent : aucune échéance ni alerte en cours.</li>{% endfor %}
+    </ul>
+  </article>
+</section>
+{% endblock %}

@@ -1,0 +1,74 @@
+{% extends "admin/change_form.html" %}
+{% block object-tools-items %}
+  {% if deploiement and peut_agir %}
+    <li><form method="post" action="{% url 'admin:postes_deploiement_action' deploiement.pk 'lancer' %}">{% csrf_token %}
+      <button type="submit" class="outil-action principal"
+        title="{% if nb_a_lancer %}Crée les tâches tout de suite (sans attendre la date planifiée) sur les postes ciblés ni réussis ni en cours{% elif not nb_cibles %}Aucun poste ciblé : vérifiez les postes / entités et le système du paquet{% else %}Tous les postes ciblés sont déjà réussis ou en cours{% endif %}">
+        <span class="ms ms-sm">rocket_launch</span>{% if deploiement.date_lancement %}Relancer{% else %}Lancer maintenant{% endif %}{% if nb_a_lancer %} ({{ nb_a_lancer }} poste{{ nb_a_lancer|pluralize }}){% endif %}</button></form></li>
+    {% if nb_echecs %}
+    <li><form method="post" action="{% url 'admin:postes_deploiement_action' deploiement.pk 'relancer' %}">{% csrf_token %}
+      <button type="submit" class="outil-action"><span class="ms ms-sm">replay</span>Relancer les échecs ({{ nb_echecs }})</button></form></li>
+    {% endif %}
+    {% if nb_attente %}
+    <li><form method="post" action="{% url 'admin:postes_deploiement_action' deploiement.pk 'annuler' %}" onsubmit="return confirm('Annuler les {{ nb_attente }} tâche(s) pas encore transmises aux postes ?')">{% csrf_token %}
+      <button type="submit" class="outil-action danger"><span class="ms ms-sm">block</span>Annuler les tâches en attente ({{ nb_attente }})</button></form></li>
+    {% endif %}
+  {% endif %}
+  {{ block.super }}
+{% endblock %}
+
+{% block form_top %}
+{% if etat %}
+<section class="etat-deploiement">
+  <div class="etat-entete">
+    <span class="badge-etat {{ etat.code }}">{{ etat.libelle }}</span>
+    {% if etat.total %}<strong>{{ etat.pourcentage }} %</strong>
+    <span class="sous-texte">{{ etat.terminees }} poste{{ etat.terminees|pluralize }} terminé{{ etat.terminees|pluralize }} sur {{ etat.total }}{% if etat.annulees %} ({{ etat.annulees }} annulé{{ etat.annulees|pluralize }}){% endif %}</span>{% endif %}
+    {% if etat.en_cours %}<span class="sous-texte rafraichi"><span class="ms ms-sm">autorenew</span>mise à jour automatique toutes les 20 s</span>{% endif %}
+  </div>
+  {% if etat.total %}
+  <div class="barre-avancement grande">
+    <span class="ok" style="width:{{ etat.pct_reussies }}%"></span><span class="ko" style="width:{{ etat.pct_echecs }}%"></span><span class="actif" style="width:{{ etat.pct_transmises }}%"></span>
+  </div>
+  <ul class="compteurs">
+    <li><span class="point ok"></span>Réussis <b>{{ etat.reussies }}</b></li>
+    <li><span class="point ko"></span>Échecs / expirés <b>{{ etat.echecs }}</b></li>
+    <li><span class="point actif"></span>Installation en cours <b>{{ etat.transmises }}</b></li>
+    <li><span class="point attente"></span>En attente du poste <b>{{ etat.attente }}</b></li>
+    {% if etat.annulees %}<li><span class="point neutre"></span>Annulés <b>{{ etat.annulees }}</b></li>{% endif %}
+  </ul>
+  {% elif etat.code == "aucun" %}
+  <p class="sous-texte">Aucun poste ne correspond : les postes doivent être approuvés (actifs) et sous le même système que le paquet. {{ nb_cibles }} poste(s) ciblé(s) actuellement.</p>
+  {% elif etat.code == "planifie" %}
+  <p class="sous-texte">Lancement automatique le {{ deploiement.date_planifiee|date:"d/m/Y à H:i" }} — ou cliquez sur « Lancer maintenant ». {{ nb_cibles }} poste(s) ciblé(s).</p>
+  {% endif %}
+  {% if etat.attente %}<p class="sous-texte">Les postes « en attente » reçoivent l'installation à leur prochain contact avec le serveur (toutes les quelques minutes, poste allumé).</p>{% endif %}
+</section>
+{% if etat.en_cours %}
+<script>
+  // Rafraîchit l'avancement toutes les 20 s tant que le déploiement est en cours,
+  // sauf dès que l'utilisateur commence à modifier la fiche (pour ne pas perdre sa saisie).
+  (function () {
+    var modifie = false, minuterie;
+    function arreter() {
+      modifie = true; clearTimeout(minuterie);
+      var info = document.querySelector(".etat-deploiement .rafraichi");
+      if (info) info.innerHTML = '<span class="ms ms-sm">pause</span>mise à jour automatique suspendue (modification en cours)';
+    }
+    document.addEventListener("DOMContentLoaded", function () {
+      var f = document.getElementById("deploiement_form");
+      if (f) {
+        f.addEventListener("input", arreter); f.addEventListener("change", arreter);
+        f.addEventListener("click", function (e) { if (e.target.closest(".selector, .datetimeshortcuts")) arreter(); });
+      }
+    });
+    minuterie = setTimeout(function () {
+      if (modifie) return;
+      if (!document.hidden) location.reload();
+      else document.addEventListener("visibilitychange", function () { if (!modifie) location.reload(); }, {once: true});
+    }, 20000);
+  })();
+</script>
+{% endif %}
+{% endif %}
+{% endblock %}

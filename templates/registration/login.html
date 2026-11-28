@@ -1,0 +1,30 @@
+{% load static %}<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Connexion — {{ app_nom }}</title>
+  <link rel="icon" href="{% static 'img/favicon.png' %}">
+  <link href="https://fonts.googleapis.com/css2?family=Mulish:wght@600;700&family=Radio+Canada+Big:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="{% static 'css/parcmaster.css' %}?v={{ static_v }}">
+</head>
+<body>
+<div class="page-connexion">
+  <div class="connexion-visuel">
+    <img src="{% static 'img/logo-parcmaster.png' %}" alt="">
+    <h1>Parc<b>Master</b></h1>
+    <p>Gestion du parc informatique, supervision des postes et support utilisateurs.</p>
+  </div>
+  <div class="connexion-form">
+    <form method="post">{% csrf_token %}
+      <h2>Connexion</h2>
+      <p class="muted" style="margin:0">Utilisez votre compte Windows (Active Directory) ou votre compte local.</p>
+      {% if form.errors %}<div class="erreur-form">Identifiant ou mot de passe incorrect.</div>{% endif %}
+      <label>Identifiant<input type="text" name="username" autofocus autocomplete="username" required value="{{ form.username.value|default:'' }}"></label>
+      <label>Mot de passe<input type="password" name="password" autocomplete="current-password" required></label>
+      <input type="hidden" name="next" value="{{ next }}">
+      <button class="btn btn-primaire" type="submit">Se connecter</button>
+    </form>
+  </div>
+</div>
+</body>
+</html>

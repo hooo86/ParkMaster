@@ -1,0 +1,83 @@
+{% extends "gestion/base.html" %}
+{% block titre %}Tickets & maintenance{% endblock %}
+{% block contenu %}
+<section class="titre-page">
+  <div>
+    <h1>Tickets &amp; maintenance</h1>
+    <p>Suivi des incidents, des interventions et du respect des délais (SLA).</p>
+  </div>
+  <div class="actions">
+    <div class="bascule">
+      <a href="?vue=kanban{% if q %}&amp;q={{ q|urlencode }}{% endif %}" class="{% if vue != 'liste' %}actif{% endif %}"><span class="ms ms-sm">view_kanban</span>Kanban</a>
+      <a href="?vue=liste{% if q %}&amp;q={{ q|urlencode }}{% endif %}" class="{% if vue == 'liste' %}actif{% endif %}"><span class="ms ms-sm">list</span>Liste</a>
+    </div>
+    <a class="btn btn-primaire" href="{{ url_ajout }}"><span class="ms">add</span>Créer un ticket</a>
+  </div>
+</section>
+
+<section class="grille g4 serre" aria-label="Indicateurs">
+  {% for c in colonnes|slice:":3" %}
+  <div class="carte resume"><div><div class="libelle">{{ c.titre }}</div><div class="valeur">{{ c.n }}</div></div><span class="ms {% cycle 't-alerte' 't-info' 't-primaire' %}">{{ c.icone }}</span></div>
+  {% endfor %}
+  <div class="carte resume"><div><div class="libelle">SLA respecté (30 j)</div><div class="valeur">{% if sla is not None %}{{ sla|floatformat:1 }} %{% else %}—{% endif %}</div></div><span class="ms t-succes">verified</span></div>
+</section>
+
+{% if vue == 'liste' %}
+<section class="carte table-carte">
+  <form id="form-lot" method="post" action="{% url 'ticket_lot' %}" class="barre-lot" hidden>{% csrf_token %}
+    <input type="hidden" name="retour" value="{{ request.GET.urlencode }}">
+    <b><span id="nb-selection">0</span> sélectionné(s)</b>
+    <select name="action_lot" onchange="choisirActionLot(this.value)">
+      <option value="">Action…</option><option value="assigner">Assigner à…</option>
+      <option value="statut">Changer le statut…</option><option value="priorite">Changer la priorité…</option></select>
+    <select class="valeur-lot" data-action="assigner" name="valeur_assigner" hidden>{% for u in techniciens %}<option value="{{ u.username }}">{{ u.get_full_name|default:u.username }}</option>{% endfor %}</select>
+    <select class="valeur-lot" data-action="statut" name="valeur_statut" hidden>{% for v, l in statuts_ticket %}<option value="{{ v }}">{{ l }}</option>{% endfor %}</select>
+    <select class="valeur-lot" data-action="priorite" name="valeur_priorite" hidden>{% for v, l in priorites %}<option value="{{ v }}">{{ l }}</option>{% endfor %}</select>
+    <button class="btn btn-primaire"><span class="ms">done_all</span>Appliquer</button>
+    <button class="btn" type="button" onclick="toutDecocher()">Annuler la sélection</button>
+  </form>
+  <div style="overflow-x:auto">
+  <table class="tableau">
+    <thead><tr><th style="width:36px"><input type="checkbox" id="tout-cocher" onchange="toutCocher(this.checked)" title="Tout sélectionner"></th>
+      {% for c in entetes %}<th>{% if c.triable %}<a class="tri {{ c.sens }}" href="{{ c.url }}">{{ c.libelle }}<span class="ms ms-sm">{% if c.sens == 'asc' %}arrow_upward{% elif c.sens == 'desc' %}arrow_downward{% else %}unfold_more{% endif %}</span></a>{% else %}{{ c.libelle }}{% endif %}</th>{% endfor %}</tr></thead>
+    <tbody>
+    {% for t in liste %}
+      <tr data-href="{% url 'ticket_detail' t.pk %}"><td><input type="checkbox" class="selection" name="ids" value="{{ t.pk }}" form="form-lot" onchange="majSelection()"></td><td><a class="id" href="{% url 'ticket_detail' t.pk %}">{{ t.numero }}</a></td><td><b>{{ t.titre|truncatechars:70 }}</b></td>
+          <td><span class="chip chip-{{ t.chip }}">{{ t.get_priorite_display }}</span></td><td>{{ t.get_statut_display }}</td>
+          <td class="muted">{{ t.ou|default:"—" }}</td><td>{{ t.assigne_a|default:"—" }}</td><td class="num {{ t.delai_classe }}">{{ t.delai|default:"—" }}</td></tr>
+    {% empty %}<tr><td colspan="8" class="vide" style="text-align:center;padding:32px">Aucun ticket.</td></tr>{% endfor %}
+    </tbody>
+  </table>
+  </div>
+</section>
+{% else %}
+<section class="kanban">
+  {% for c in colonnes %}
+  <div class="colonne">
+    <header><h2><span class="ms ms-sm muted">{{ c.icone }}</span>{{ c.titre }}</h2><span class="compteur num">{{ c.n }}</span></header>
+    {% for t in c.tickets %}
+    <a class="ticket" href="{% url 'ticket_detail' t.pk %}">
+      <div class="haut"><span class="ref">{{ t.numero }}</span>
+        {% if t.statut == 'RESOLU' or t.statut == 'CLOTURE' %}<span class="chip chip-succes">{{ t.get_statut_display }}</span>{% else %}<span class="chip chip-{{ t.chip }}">{{ t.get_priorite_display }}</span>{% endif %}</div>
+      <h3>{{ t.titre|truncatechars:80 }}</h3>
+      {% if t.ou %}<div class="ou">{{ t.ou }}</div>{% endif %}
+      <footer>
+        <span class="qui">{% if t.assigne_a %}<span class="pm-avatar xs">{{ t.initiales }}</span>{{ t.assigne_a.first_name|default:t.assigne_a.username }}{% if t.assigne_a.last_name %} {{ t.assigne_a.last_name|first }}.{% endif %}{% else %}<span class="muted">Non assigné</span>{% endif %}</span>
+        <span class="num {{ t.delai_classe }}">{{ t.delai }}</span>
+      </footer>
+    </a>
+    {% empty %}<div class="vide" style="text-align:center">Aucun ticket</div>{% endfor %}
+    {% if c.reste %}<div class="plus muted">+ {{ c.reste }} autre{{ c.reste|pluralize }} — <a class="lien" href="?vue=liste">voir la liste</a></div>{% endif %}
+  </div>
+  {% endfor %}
+</section>
+{% endif %}
+<script>
+function majSelection() { var f = document.getElementById("form-lot"); if (!f) return;
+  var n = document.querySelectorAll(".selection:checked").length;
+  document.getElementById("nb-selection").textContent = n; f.hidden = n === 0; }
+function toutCocher(v) { document.querySelectorAll(".selection").forEach(function (c) { c.checked = v; }); majSelection(); }
+function toutDecocher() { document.getElementById("tout-cocher").checked = false; toutCocher(false); }
+function choisirActionLot(a) { document.querySelectorAll(".valeur-lot").forEach(function (x) { x.hidden = x.dataset.action !== a; }); }
+</script>
+{% endblock %}

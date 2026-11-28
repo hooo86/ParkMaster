@@ -1,0 +1,24 @@
+{% extends "admin/base_site.html" %}
+{% block breadcrumbs %}<div class="breadcrumbs"><a href="{% url 'admin:index' %}">Accueil</a> › <a href="./">{{ opts.verbose_name_plural|capfirst }}</a> › Modifier en lot</div>{% endblock %}
+{% block content %}
+<form method="post" class="module" style="padding:var(--g-lg);max-width:720px;display:flex;flex-direction:column;gap:var(--g-md)">{% csrf_token %}
+  <input type="hidden" name="action" value="{{ action }}">
+  <input type="hidden" name="select_across" value="{{ tout }}">
+  {% for pk in selection %}<input type="hidden" name="_selected_action" value="{{ pk }}">{% endfor %}
+  <p style="margin:0"><b>{{ nombre }}</b> élément{{ nombre|pluralize }} sélectionné{{ nombre|pluralize }} ({{ opts.verbose_name_plural }}).</p>
+  <label style="display:flex;flex-direction:column;gap:6px;font-weight:600;font-size:13px;color:var(--on-surface-variant);padding:0">Champ à modifier
+    <select name="champ" onchange="this.form.submit()"><option value="">— choisir —</option>
+      {% for nom, libelle in champs %}<option value="{{ nom }}"{% if nom == champ %} selected{% endif %}>{{ libelle }}</option>{% endfor %}</select></label>
+  {% if form_valeur %}
+    {% for f in form_valeur %}
+      <label style="display:flex;flex-direction:column;gap:6px;font-weight:600;font-size:13px;color:var(--on-surface-variant);padding:0">Nouvelle valeur ({{ f.label|lower }})
+        {{ f }}</label>{{ f.errors }}
+    {% endfor %}
+    <p class="small muted" style="margin:0">La modification est enregistrée dans l'historique de chaque fiche. Les éléments hors de vos droits sont ignorés.</p>
+    <div style="display:flex;gap:var(--g-sm)"><input type="submit" name="appliquer" value="Appliquer à {{ nombre }} élément{{ nombre|pluralize }}">
+      <a href="./" class="button cancel-link" style="background:var(--surface-lowest);border:1px solid var(--outline-variant)">Annuler</a></div>
+  {% endif %}
+  <details><summary class="small" style="cursor:pointer">Voir la sélection</summary>
+    <ul class="small">{% for o in objets|slice:":100" %}<li>{{ o }}</li>{% endfor %}{% if nombre > 100 %}<li>…</li>{% endif %}</ul></details>
+</form>
+{% endblock %}

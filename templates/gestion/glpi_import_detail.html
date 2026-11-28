@@ -1,0 +1,37 @@
+{% extends "gestion/base.html" %}
+{% block titre %}{{ job }}{% endblock %}
+{% block contenu %}
+{% if job.en_cours %}<meta http-equiv="refresh" content="3">{% endif %}
+<nav class="small muted"><a class="lien" href="{% url 'glpi_import' %}">Import GLPI</a> / {{ job }}</nav>
+<section class="titre-page">
+  <div>
+    <h1>{% if job.simulation %}Simulation{% else %}Import{% endif %} GLPI</h1>
+    <p>Lancé le {{ job.date_creation|date:"d/m/Y à H:i" }}{% if job.lance_par %} par {{ job.lance_par }}{% endif %}</p>
+  </div>
+  <span class="chip chip-{% if job.statut == 'TERMINE' %}succes{% elif job.statut == 'ECHEC' %}erreur{% else %}info{% endif %}" style="font-size:14px;padding:6px 14px">
+    {% if job.en_cours %}<span class="ms ms-sm">progress_activity</span>{% endif %}{{ job.get_statut_display }}</span>
+</section>
+
+{% if job.simulation and job.statut == 'TERMINE' %}<div class="carte compacte" style="flex-direction:row;align-items:center;gap:var(--g-sm)"><span class="ms t-info">science</span>Simulation : rien n'a été enregistré. Les chiffres ci-dessous indiquent ce que l'import réel ferait.</div>{% endif %}
+
+{% if lignes %}
+<section class="grille g4 serre">
+  <div class="carte resume"><div><div class="libelle">Créés</div><div class="valeur">{{ total.crees }}</div></div><span class="ms t-succes">add_circle</span></div>
+  <div class="carte resume"><div><div class="libelle">Mis à jour</div><div class="valeur">{{ total.maj }}</div></div><span class="ms t-info">sync</span></div>
+  <div class="carte resume"><div><div class="libelle">Ignorés</div><div class="valeur">{{ total.ignores }}</div></div><span class="ms muted">block</span></div>
+  <div class="carte resume"><div><div class="libelle">Durée</div><div class="valeur" style="font-size:16px">{% if job.date_fin and job.date_debut %}{{ job.date_debut|timesince:job.date_fin }}{% else %}—{% endif %}</div></div><span class="ms t-primaire">timer</span></div>
+</section>
+<section class="carte table-carte">
+  <table class="tableau">
+    <thead><tr><th>Données</th><th>Créés</th><th>Mis à jour</th><th>Ignorés</th></tr></thead>
+    <tbody>{% for l in lignes %}<tr><td><b>{{ l.nom|capfirst }}</b></td><td class="num">{{ l.crees }}</td><td class="num">{{ l.maj }}</td><td class="num">{{ l.ignores }}</td></tr>{% endfor %}</tbody>
+  </table>
+</section>
+{% endif %}
+
+<section class="carte">
+  <header><h2>Journal</h2>{% if job.en_cours %}<span class="small muted">Actualisation automatique toutes les 3 secondes</span>{% endif %}</header>
+  <pre class="mono" style="margin:0;white-space:pre-wrap;max-height:480px;overflow:auto;background:var(--surface-low);padding:var(--g-md);border-radius:var(--r)">{{ job.journal|default:"En attente du démarrage…" }}</pre>
+</section>
+{% if not job.en_cours %}<div class="actions"><a class="btn" href="{% url 'glpi_import' %}"><span class="ms">arrow_back</span>Retour</a>{% if job.statut == 'TERMINE' and not job.simulation %}<a class="btn btn-primaire" href="{% url 'equipement_liste' %}"><span class="ms">devices</span>Voir l'inventaire</a>{% endif %}</div>{% endif %}
+{% endblock %}

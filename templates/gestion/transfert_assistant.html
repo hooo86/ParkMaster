@@ -1,0 +1,147 @@
+{% extends "gestion/base.html" %}
+{% block titre %}Transférer {{ e.code_inventaire }}{% endblock %}
+{% block contenu %}
+<nav class="small muted"><a class="lien" href="{% url 'equipement_liste' %}">Équipements</a> / <a class="lien" href="{% url 'equipement_detail' e.pk %}">{{ e.code_inventaire }}</a> / Transfert</nav>
+<section class="titre-page">
+  <div>
+    <h1>Transférer vers une autre entité</h1>
+    <p>{% if e.modele %}{{ e.modele }}{% else %}{{ e.categorie }}{% endif %} · <span class="mono">{{ e.code_inventaire }}</span> · actuellement à <b>{{ e.entite.nom }}</b></p>
+  </div>
+</section>
+
+<form method="post" class="carte assistant" id="assistant" novalidate>{% csrf_token %}
+  <ol class="etapes-assistant" aria-label="Étapes">
+    <li data-etape="1">Date</li><li data-etape="2">Motif</li><li data-etape="3">Destination</li>
+    <li data-etape="4">Prochaine affectation</li><li data-etape="5">État</li><li data-etape="6">Confirmation</li>
+  </ol>
+
+  <section class="panneau" data-etape="1">
+    <h2>Quand le transfert doit-il avoir lieu ?</h2>
+    <label class="champ">Date de transfert prévue
+      <input type="date" name="date" id="date" min="{{ aujourd_hui|date:'Y-m-d' }}" value="{% if saisie.date %}{{ saisie.date }}{% else %}{{ aujourd_hui|date:'Y-m-d' }}{% endif %}" required></label>
+    <p class="small muted">L'équipement reste dans son entité jusqu'à la réception du transfert par la destination.</p>
+  </section>
+
+  <section class="panneau" data-etape="2" hidden>
+    <h2>Pourquoi ce transfert ?</h2>
+    <label class="champ">Motif
+      <input type="text" name="motif" id="motif" maxlength="300" required value="{{ saisie.motif|default:'' }}"
+             placeholder="ex. affectation à un nouvel agent, remplacement d'un poste en panne…"></label>
+    <div class="suggestions">
+      <button type="button" class="chip chip-neutre sans-point" onclick="suggerer(this)">Affectation à un agent de l'entité</button>
+      <button type="button" class="chip chip-neutre sans-point" onclick="suggerer(this)">Remplacement d'un équipement</button>
+      <button type="button" class="chip chip-neutre sans-point" onclick="suggerer(this)">Rééquilibrage du parc</button>
+      <button type="button" class="chip chip-neutre sans-point" onclick="suggerer(this)">Retour au stock central</button>
+    </div>
+  </section>
+
+  <section class="panneau" data-etape="3" hidden>
+    <h2>Vers quelle entité ?</h2>
+    <label class="champ">Entité de destination
+      <select name="destination" id="destination" required>
+        <option value="">— choisir —</option>
+        {% for x in entites %}<option value="{{ x.pk }}"{% if saisie.destination == x.pk|stringformat:'s' %} selected{% endif %}>{{ x.libelle_arbre }}</option>{% endfor %}
+      </select></label>
+  </section>
+
+  <section class="panneau" data-etape="4" hidden>
+    <h2>À qui l'affecter à l'arrivée ?</h2>
+    <p class="small muted" style="margin:0">Facultatif. L'équipement sera affecté automatiquement à cette personne dès sa réception (décharge générée). Seuls les utilisateurs de l'entité de destination sont proposés.</p>
+    <label class="champ">Recherche<input type="search" id="filtre-benef" placeholder="Nom ou identifiant…" oninput="listerBeneficiaires()"></label>
+    <div class="liste-benef" id="liste-benef" role="radiogroup"></div>
+    <input type="hidden" name="beneficiaire" id="beneficiaire" value="{{ saisie.beneficiaire|default:'' }}">
+  </section>
+
+  <section class="panneau" data-etape="5" hidden>
+    <h2>Dans quel état part l'équipement ?</h2>
+    <div class="choix-etat">
+      {% for v, l in etats %}<label class="carte-choix"><input type="radio" name="etat" value="{{ v }}"{% if saisie.etat == v or not saisie.etat and e.etat == v %} checked{% endif %}><span>{{ l }}</span></label>{% endfor %}
+    </div>
+    <p class="small muted">L'état est noté sur le bon de transfert et vérifié à la réception.</p>
+  </section>
+
+  <section class="panneau" data-etape="6" hidden>
+    <h2>Vérifiez avant d'envoyer</h2>
+    <dl class="specs" id="recap"></dl>
+    <p class="small muted" style="margin:0">Le transfert sera soumis à validation, puis expédié et réceptionné (Mouvements &amp; achats). L'équipement changera d'entité à la réception.</p>
+  </section>
+
+  <p class="erreur-form" id="erreur" hidden></p>
+  <div class="actions navigation">
+    <a class="btn" href="{% url 'equipement_detail' e.pk %}">Annuler</a>
+    <span style="flex:1"></span>
+    <button type="button" class="btn" id="precedent" onclick="aller(-1)"><span class="ms">arrow_back</span>Précédent</button>
+    <button type="button" class="btn btn-primaire" id="suivant" onclick="aller(1)">Suivant<span class="ms" style="color:#fff">arrow_forward</span></button>
+    <button type="submit" class="btn btn-primaire" id="envoyer" hidden><span class="ms">local_shipping</span>Demander le transfert</button>
+  </div>
+</form>
+
+{{ utilisateurs|json_script:"donnees-utilisateurs" }}
+{{ chemins|json_script:"donnees-chemins" }}
+<script>
+var UTILISATEURS = JSON.parse(document.getElementById("donnees-utilisateurs").textContent);
+var CHEMINS = JSON.parse(document.getElementById("donnees-chemins").textContent);
+var DERNIERE = 6, etape = {% if request.method == "POST" %}DERNIERE{% else %}1{% endif %};
+function $(id) { return document.getElementById(id); }
+function afficher() {
+  document.querySelectorAll(".panneau").forEach(function (p) { p.hidden = +p.dataset.etape !== etape; });
+  document.querySelectorAll(".etapes-assistant li").forEach(function (li) {
+    var n = +li.dataset.etape; li.className = n < etape ? "faite" : (n === etape ? "active" : "");
+  });
+  $("precedent").hidden = etape === 1;
+  $("suivant").hidden = etape === DERNIERE;
+  $("envoyer").hidden = etape !== DERNIERE;
+  $("erreur").hidden = true;
+  if (etape === 4) listerBeneficiaires();
+  if (etape === DERNIERE) recapituler();
+}
+function erreur(msg) { $("erreur").textContent = msg; $("erreur").hidden = false; return false; }
+function valider() {
+  if (etape === 1 && (!$("date").value || $("date").value < $("date").min)) return erreur("Choisissez une date à partir d'aujourd'hui.");
+  if (etape === 2 && !$("motif").value.trim()) return erreur("Indiquez le motif du transfert.");
+  if (etape === 3 && !$("destination").value) return erreur("Choisissez l'entité de destination.");
+  return true;
+}
+function aller(sens) {
+  if (sens > 0 && !valider()) return;
+  etape = Math.min(DERNIERE, Math.max(1, etape + sens)); afficher();
+}
+function suggerer(b) { $("motif").value = b.textContent; }
+function listerBeneficiaires() {
+  var chemin = CHEMINS[$("destination").value] || "", q = $("filtre-benef").value.toLowerCase(), choisi = $("beneficiaire").value;
+  var candidats = UTILISATEURS.filter(function (u) { return chemin && u.chemin.indexOf(chemin) === 0; });
+  if (choisi && !candidats.some(function (u) { return String(u.id) === choisi; })) { $("beneficiaire").value = ""; choisi = ""; }
+  var html = '<label class="ligne-benef"><input type="radio" name="_b" value=""' + (choisi ? "" : " checked") +
+    ' onchange="choisirBenef(this.value)"> <span><b>Personne pour l\'instant</b><span class="small muted"> — l\'équipement arrivera en stock</span></span></label>';
+  candidats.filter(function (u) { return !q || (u.nom + " " + u.login).toLowerCase().indexOf(q) >= 0; }).slice(0, 200)
+    .forEach(function (u) {
+      html += '<label class="ligne-benef"><input type="radio" name="_b" value="' + u.id + '"' + (String(u.id) === choisi ? " checked" : "") +
+        ' onchange="choisirBenef(this.value)"> <span><b></b><span class="small muted"></span></span></label>';
+    });
+  $("liste-benef").innerHTML = html;
+  // noms insérés en texte (pas de HTML) pour éviter toute injection
+  var lignes = $("liste-benef").querySelectorAll(".ligne-benef"), i = 1;
+  candidats.filter(function (u) { return !q || (u.nom + " " + u.login).toLowerCase().indexOf(q) >= 0; }).slice(0, 200)
+    .forEach(function (u) { var l = lignes[i++]; l.querySelector("b").textContent = u.nom;
+      l.querySelector(".muted").textContent = " (" + u.login + ") — " + u.entite; });
+  if (!candidats.length) $("liste-benef").insertAdjacentHTML("beforeend", '<p class="vide">Aucun utilisateur rattaché à cette entité pour l\'instant.</p>');
+}
+function choisirBenef(v) { $("beneficiaire").value = v; }
+function recapituler() {
+  var dest = $("destination"), b = UTILISATEURS.find(function (u) { return String(u.id) === $("beneficiaire").value; });
+  var etat = document.querySelector("input[name=etat]:checked");
+  var lignes = [["Équipement", "{{ e.code_inventaire|escapejs }}"], ["Depuis", "{{ e.entite.nom|escapejs }}"],
+    ["Vers", dest.options[dest.selectedIndex].text.trim().replace(/^└\s*/, "")],
+    ["Date prévue", new Date($("date").value).toLocaleDateString("fr-FR")], ["Motif", $("motif").value],
+    ["Prochaine affectation", b ? b.nom + " (" + b.login + ")" : "Aucune (arrivée en stock)"],
+    ["État au départ", etat ? etat.parentNode.textContent.trim() : "—"]];
+  var dl = $("recap"); dl.innerHTML = "";
+  lignes.forEach(function (l) { var d = document.createElement("div"), dt = document.createElement("dt"), dd = document.createElement("dd");
+    dt.textContent = l[0]; dd.textContent = l[1]; d.append(dt, dd); dl.append(d); });
+}
+$("assistant").addEventListener("keydown", function (ev) {
+  if (ev.key === "Enter" && etape !== DERNIERE && ev.target.tagName !== "BUTTON") { ev.preventDefault(); aller(1); }
+});
+afficher();
+</script>
+{% endblock %}

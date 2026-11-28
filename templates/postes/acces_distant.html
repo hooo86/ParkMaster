@@ -1,0 +1,56 @@
+{% extends "gestion/base.html" %}
+{% block titre %}{% if mode == "assistance" %}Prendre la main{% else %}Bureau à distance{% endif %} — {{ agent.hostname }}{% endblock %}
+{% block contenu %}
+<section class="titre-page">
+  <div>
+    <h1>{% if mode == "assistance" %}Prendre la main sur {{ agent.hostname }}{% else %}Bureau à distance sur {{ agent.hostname }}{% endif %}</h1>
+    <p>{{ cible }}{% if agent.adresse_ip %} · {{ agent.adresse_ip }}{% endif %}
+      · {% if agent.en_ligne %}<span style="color:var(--success)">● en ligne</span>{% else %}<span class="muted">○ hors ligne</span>{% endif %}
+      {% if agent.utilisateur_connecte %} · session ouverte : <b>{{ agent.utilisateur_connecte }}</b>{% else %} · aucune session ouverte{% endif %}</p>
+  </div>
+  <div class="actions">
+    <a class="btn" href="{% url 'admin:postes_agent_change' agent.pk %}"><span class="ms">arrow_back</span>Fiche du poste</a>
+    {% if mode == "assistance" %}<a class="btn" href="{% url 'postes_bureau_a_distance' agent.pk %}"><span class="ms">desktop_windows</span>Bureau à distance</a>
+    {% else %}<a class="btn" href="{% url 'postes_prendre_la_main' agent.pk %}"><span class="ms">support_agent</span>Prendre la main</a>{% endif %}
+  </div>
+</section>
+
+<section class="carte">
+  {% if mode == "assistance" %}
+    {% if not pret %}
+    <p class="alerte-acces"><span class="ms">hourglass_top</span>L'agent n'a pas encore confirmé l'activation de l'Assistance à distance sur ce poste
+      {% if etat.erreur %}(erreur : {{ etat.erreur }}){% else %}(l'agent doit être en version 1.1.0 ou plus ; il se met à jour seul en quelques minutes){% endif %}. Vous pouvez quand même essayer.</p>
+    {% endif %}
+    {% if not agent.utilisateur_connecte %}<p class="alerte-acces"><span class="ms">person_off</span>Personne n'est connecté sur ce poste : l'assistance a besoin d'une session ouverte. Utilisez plutôt le Bureau à distance.</p>{% endif %}
+    <p>L'utilisateur voit une demande d'assistance s'afficher et doit <b>accepter</b>, puis autoriser le contrôle. Vous devez être membre d'« Admins du domaine »{% if groupes %} ou de : {{ groupes|join:", " }}{% endif %}.</p>
+  {% else %}
+    {% if etat.rdp_disponible is False %}
+      <p class="alerte-acces"><span class="ms">block</span>Ce poste est en édition Famille de Windows : le Bureau à distance n'y est pas disponible. Utilisez « Prendre la main ».</p>
+    {% elif not pret %}
+      <p class="alerte-acces"><span class="ms">lock</span>Le Bureau à distance n'est pas actif sur ce poste.
+        {% if agent.rdp_autorise %}Activation demandée : l'agent l'applique à son prochain contact (≤ 5 min).{% if etat.erreur %} Erreur signalée : {{ etat.erreur }}{% endif %}{% endif %}</p>
+    {% endif %}
+    <p>Attention : sur un Windows « client » (10/11), ouvrir une session à distance <b>verrouille la session de l'utilisateur</b> présent devant le poste. Pour l'aider en direct, préférez « Prendre la main ».</p>
+    <form method="post" style="display:flex;gap:8px;align-items:center">{% csrf_token %}
+      {% if agent.rdp_autorise %}
+        <span class="muted small">Bureau à distance autorisé sur ce poste.</span>
+        <button class="btn" name="autoriser" value="0" onclick="return confirm('Désactiver le Bureau à distance sur ce poste ?')"><span class="ms">lock</span>Désactiver</button>
+      {% else %}
+        <button class="btn btn-primaire" name="autoriser" value="1"><span class="ms">lock_open</span>Activer le Bureau à distance sur ce poste</button>
+      {% endif %}
+    </form>
+  {% endif %}
+
+  <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:var(--g-md)">
+    <a class="btn btn-primaire" id="ouvrir" href="{{ lien }}"><span class="ms">{% if mode == "assistance" %}support_agent{% else %}desktop_windows{% endif %}</span>
+      {% if mode == "assistance" %}Ouvrir l'Assistance à distance{% else %}Télécharger la connexion (.rdp){% endif %}</a>
+    <code class="commande" id="commande">{{ commande }}</code>
+    <button class="btn" type="button" onclick="navigator.clipboard.writeText(document.getElementById('commande').textContent)" title="Copier la commande"><span class="ms">content_copy</span>Copier</button>
+  </div>
+  {% if mode == "assistance" %}
+  <p class="small muted" style="margin-top:var(--g-md)">Le bouton nécessite le <a class="lien" href="{% url 'postes_lanceur' %}">lanceur ParcMaster</a>, à installer une fois sur votre PC
+    (<code>powershell -ExecutionPolicy Bypass -File Installer-Lanceur-ParcMaster.ps1</code>, sans droits administrateur).
+    Sans lui, copiez la commande ci-dessus dans « Exécuter » (Win + R).</p>
+  {% endif %}
+</section>
+{% endblock %}

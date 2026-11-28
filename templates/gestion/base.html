@@ -1,0 +1,27 @@
+{% load static humanize %}<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>{% block titre %}{% endblock %} — {{ app_nom }}</title>
+  <link rel="icon" href="{% static 'img/favicon.png' %}">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Mulish:wght@600;700&family=Radio+Canada+Big:wght@400;500;600;700&family=Spline+Sans+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=block" rel="stylesheet">
+  <link rel="stylesheet" href="{% static 'css/parcmaster.css' %}?v={{ static_v }}">
+</head>
+<body>
+<div class="pm-app">
+  {% include "partials/pm_sidebar.html" %}
+
+  <div class="pm-main">
+    {% include "partials/pm_header.html" %}
+    <main class="pm-content">
+      {% if messages %}<ul class="messages">{% for m in messages %}<li class="{{ m.tags }}">{{ m }}</li>{% endfor %}</ul>{% endif %}
+      {% block contenu %}{% endblock %}
+    </main>
+  </div>
+</div>
+<script src="{% static 'js/lignes.js' %}?v={{ static_v }}" defer></script>
+</body>
+</html>

@@ -1,0 +1,31 @@
+{% extends "admin/base_site.html" %}
+{% load i18n admin_urls %}
+{% block breadcrumbs %}<div class="breadcrumbs"><a href="{% url 'admin:index' %}">{% translate 'Home' %}</a> › <a href="{% url opts|admin_urlname:'changelist' %}">{{ opts.verbose_name_plural|capfirst }}</a> › <a href="{% url opts|admin_urlname:'change' object.pk|admin_urlquote %}">{{ object|truncatewords:"18" }}</a> › Historique</div>{% endblock %}
+{% block content %}
+<div id="content-main">
+  <div class="module" style="padding:0">
+    <h2>Historique des modifications</h2>
+    {% if journal %}
+    <table style="width:100%">
+      <thead><tr><th style="width:150px">Date</th><th style="width:200px">Par</th><th style="width:130px">Action</th><th>Détail (avant → après)</th></tr></thead>
+      <tbody>
+      {% for e in journal %}
+      <tr>
+        <td class="num" style="white-space:nowrap">{{ e.j.date|date:"d/m/Y H:i" }}</td>
+        <td>{{ e.j.utilisateur|default:"Système" }}{% if e.j.adresse_ip %}<div class="small muted">{{ e.j.adresse_ip }}</div>{% endif %}</td>
+        <td><span class="chip chip-{% if e.j.action == 'CREATION' %}succes{% elif e.j.action == 'SUPPRESSION' %}erreur{% else %}info{% endif %} sans-point">{{ e.j.get_action_display }}</span></td>
+        <td>{% if e.j.description %}<div>{{ e.j.description }}</div>{% endif %}
+          {% if e.j.action == 'MODIFICATION' %}{% for c in e.champs %}<div class="small"><b>{{ c.champ }}</b> : <span class="muted" style="text-decoration:line-through">{{ c.avant|default:"—" }}</span> → {{ c.apres|default:"—" }}</div>{% endfor %}
+          {% elif e.j.action == 'CREATION' %}<span class="small muted">Fiche créée</span>{% endif %}</td>
+      </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    {% else %}<p style="padding:var(--g-lg);margin:0" class="muted">Aucune modification enregistrée pour cette fiche depuis la mise en place du journal.</p>{% endif %}
+  </div>
+  {% if action_list %}
+  <details class="module" style="padding:var(--g-md) var(--g-lg)"><summary class="small" style="cursor:pointer">Actions faites depuis l'administration ({{ action_list.paginator.count }})</summary>
+    <ul class="small">{% for a in action_list %}<li>{{ a.action_time|date:"d/m/Y H:i" }} — {{ a.user }} — {{ a.get_change_message }}</li>{% endfor %}</ul></details>
+  {% endif %}
+</div>
+{% endblock %}

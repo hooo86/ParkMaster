@@ -1,0 +1,23 @@
+{% extends "admin/base_site.html" %}
+{% block breadcrumbs %}<div class="breadcrumbs"><a href="{% url 'admin:index' %}">Accueil</a> › <a href="./">Utilisateurs</a> › {{ title }}</div>{% endblock %}
+{% block content %}
+<form method="post" class="module" style="padding:var(--g-lg);max-width:640px;display:flex;flex-direction:column;gap:var(--g-md)">{% csrf_token %}
+  <input type="hidden" name="action" value="{{ action }}">
+  <input type="hidden" name="select_across" value="{{ tout }}">
+  <input type="hidden" name="confirmer" value="1">
+  {% for pk in selection %}<input type="hidden" name="_selected_action" value="{{ pk }}">{% endfor %}
+  <p style="margin:0"><b>{{ nombre }}</b> utilisateur{{ nombre|pluralize }} sélectionné{{ nombre|pluralize }}.</p>
+  <label style="display:flex;flex-direction:column;gap:6px;font-weight:600;font-size:13px;color:var(--on-surface-variant);padding:0">Groupe
+    <select name="groupe" required>{% for g in groupes %}<option value="{{ g.pk }}">{{ g.name }}</option>{% endfor %}</select></label>
+  {% if ajouter %}
+  <label style="display:flex;flex-direction:column;gap:6px;font-weight:600;font-size:13px;color:var(--on-surface-variant);padding:0">Périmètre du rôle (groupes standard)
+    <select name="entite"><option value="">Toute l'organisation</option>
+      {% for e in entites %}<option value="{{ e.pk }}">{{ e.nom }}</option>{% endfor %}</select></label>
+  {% endif %}
+  <p class="small muted" style="margin:0">Pour un groupe standard (Techniciens, Administrateurs d'entité…), le rôle correspondant est {% if ajouter %}attribué avec ce périmètre{% else %}retiré{% endif %} : les droits suivent.</p>
+  <div style="display:flex;gap:var(--g-sm)"><input type="submit" value="{% if ajouter %}Ajouter au groupe{% else %}Retirer du groupe{% endif %}">
+    <a href="./" class="button cancel-link" style="background:var(--surface-lowest);border:1px solid var(--outline-variant)">Annuler</a></div>
+  <details><summary class="small" style="cursor:pointer">Voir la sélection</summary>
+    <ul class="small">{% for o in objets|slice:":100" %}<li>{{ o }}</li>{% endfor %}</ul></details>
+</form>
+{% endblock %}
