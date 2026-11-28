@@ -48,9 +48,13 @@
     <button class="btn" type="button" onclick="navigator.clipboard.writeText(document.getElementById('commande').textContent)" title="Copier la commande"><span class="ms">content_copy</span>Copier</button>
   </div>
   {% if mode == "assistance" %}
-  <p class="small muted" style="margin-top:var(--g-md)">Le bouton nécessite le <a class="lien" href="{% url 'postes_lanceur' %}">lanceur ParcMaster</a>, à installer une fois sur votre PC
-    (<code>powershell -ExecutionPolicy Bypass -File Installer-Lanceur-ParcMaster.ps1</code>, sans droits administrateur).
-    Sans lui, copiez la commande ci-dessus dans « Exécuter » (Win + R).</p>
+  <div class="lanceur">
+    <a class="btn" href="{% url 'postes_lanceur_cmd' %}" download><span class="ms">download</span>Télécharger le lanceur ParcMaster</a>
+    <p class="small muted">À installer <b>une seule fois</b> sur votre PC : ouvrez le fichier <code>Installer-Lanceur-ParcMaster.cmd</code> téléchargé
+      (double-clic, sans droits administrateur ; si Windows affiche un avertissement, choisissez « Exécuter »).
+      Le bouton « Ouvrir l'Assistance à distance » fonctionne ensuite directement.
+      Sans lanceur, copiez la commande ci-dessus dans « Exécuter » (Win + R).</p>
+  </div>
   {% endif %}
 </section>
 {% endblock %}

@@ -27,6 +27,7 @@ urlpatterns = [
     path("postes/<int:pk>/prendre-la-main/", acces.prendre_la_main, name="postes_prendre_la_main"),
     path("postes/<int:pk>/bureau-a-distance/", acces.bureau_a_distance, name="postes_bureau_a_distance"),
     path("postes/Installer-Lanceur-ParcMaster.ps1", acces.lanceur, name="postes_lanceur"),
+    path("postes/Installer-Lanceur-ParcMaster.cmd", acces.lanceur_cmd, name="postes_lanceur_cmd"),
     path("postes/installer-agent/cle/", telechargement.generer_cle, name="agent_generer_cle"),
     path("postes/installer-agent/windows.zip", telechargement.windows, name="agent_windows"),
     path("postes/installer-agent/linux.tar.gz", telechargement.linux, name="agent_linux"),

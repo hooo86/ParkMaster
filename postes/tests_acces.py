@@ -90,3 +90,16 @@ class AccesDistantTests(TestCase):
         p = Paquet(nom="htop", methode=Paquet.Methode.APT, identifiant="htop", raccourci_bureau=True)
         with self.assertRaises(ValidationError):
             p.full_clean()
+
+    def test_lanceur_cmd_telechargeable(self):
+        import base64
+        r = self.client.get("/postes/Installer-Lanceur-ParcMaster.cmd")
+        self.assertEqual(r["Content-Disposition"], 'attachment; filename="Installer-Lanceur-ParcMaster.cmd"')
+        texte = r.content.decode("ascii")
+        self.assertTrue(texte.startswith("@echo off"))
+        self.assertLess(max(len(l) for l in texte.splitlines()), 8191)  # limite d'une ligne de cmd.exe
+        code = texte.split("-EncodedCommand ")[1].split()[0]
+        script = base64.b64decode(code).decode("utf-16-le")
+        self.assertIn("$Desinstaller = $false", script)
+        self.assertIn("msra.exe", script)
+        self.assertContains(self.client.get(f"/postes/{self.agent.pk}/prendre-la-main/"), "Installer-Lanceur-ParcMaster.cmd")

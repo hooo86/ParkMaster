@@ -388,3 +388,6 @@ th.col-outils { width: 1%; text-align: right; }
 .alerte-acces { display: flex; gap: 8px; align-items: flex-start; padding: 8px 12px; border-radius: var(--r);
   background: var(--warning-container); color: var(--on-warning-container); margin: 0 0 var(--g-sm); }
 code.commande { font-family: var(--f-mono); background: var(--surface-container); padding: 6px 10px; border-radius: var(--r-sm); }
+.lanceur { display: flex; gap: var(--g-md); align-items: center; margin-top: var(--g-md); padding-top: var(--g-md);
+  border-top: 1px solid var(--border); }
+.lanceur p { margin: 0; }

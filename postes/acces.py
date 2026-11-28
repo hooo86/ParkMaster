@@ -140,3 +140,41 @@ def lanceur(request):
     r = HttpResponse(("﻿" + LANCEUR.replace("\n", "\r\n")).encode("utf-8"), content_type="application/octet-stream")
     r["Content-Disposition"] = 'attachment; filename="Installer-Lanceur-ParcMaster.ps1"'
     return r
+
+
+def _encode(script):
+    """Script PowerShell → argument de -EncodedCommand (UTF-16 LE en base64)."""
+    import base64
+    return base64.b64encode(script.encode("utf-16-le")).decode()
+
+
+def lanceur_cmd_contenu():
+    """Installateur du lanceur en un fichier .cmd : double-clic, sans droits administrateur, sans commande à taper.
+    Le script PowerShell y est embarqué (-EncodedCommand) ; « /desinstaller » en argument le retire."""
+    corps = LANCEUR.split("#>", 1)[1].replace("param([switch]$Desinstaller)", "", 1)
+    installer = _encode("$Desinstaller = $false\n" + corps)
+    desinstaller = _encode("$Desinstaller = $true\n" + corps)
+    lignes = [
+        "@echo off",
+        "rem Lanceur ParcMaster : ouvre l'Assistance a distance (msra) et le Bureau a distance (mstsc)",
+        "rem depuis les boutons de ParcMaster. Double-cliquer pour installer (utilisateur courant, sans droits",
+        "rem administrateur). Pour le retirer : Installer-Lanceur-ParcMaster.cmd /desinstaller",
+        'if /i "%~1"=="/desinstaller" goto desinstaller',
+        f"powershell.exe -NoProfile -ExecutionPolicy Bypass -EncodedCommand {installer}",
+        "goto fin",
+        ":desinstaller",
+        f"powershell.exe -NoProfile -ExecutionPolicy Bypass -EncodedCommand {desinstaller}",
+        ":fin",
+        "echo.",
+        "pause",
+    ]
+    return "\r\n".join(lignes) + "\r\n"
+
+
+@gestion_requise
+def lanceur_cmd(request):
+    if not peut_acceder(request.user):
+        raise PermissionDenied
+    r = HttpResponse(lanceur_cmd_contenu().encode("ascii"), content_type="application/octet-stream")
+    r["Content-Disposition"] = 'attachment; filename="Installer-Lanceur-ParcMaster.cmd"'
+    return r
