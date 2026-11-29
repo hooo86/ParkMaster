@@ -142,3 +142,68 @@ class NetbiosMarqueModeleTests(TestCase):
         Agent.objects.filter(pk=self.agent.pk).update(inventaire={})
         self.agent.refresh_from_db()
         self.assertEqual(services.rattacher(self.agent), self.e)
+
+
+@override_settings(POSTES_CLE_ENROLEMENT=CLE)
+class ApprobationEtDisquesTests(TestCase):
+    def setUp(self):
+        self.dg = Entite.objects.create(code="DG", nom="DG", type=Entite.Type.DG)
+        self.cat = CategorieEquipement.objects.create(code="PC", libelle="PC", famille=Famille.POSTE, prefixe_inventaire="PC")
+        self.e = Equipement.objects.create(categorie=self.cat, entite=self.dg)
+        self.agent, _ = services.enregistrer_agent({"cle_enrolement": CLE, "hostname": "PC-NEUF", "os": "WINDOWS"})
+        self.assertEqual(self.agent.statut, Agent.Statut.EN_ATTENTE)
+        self.admin = Utilisateur.objects.create_superuser("admin", "a@lnhc.dz", "x" * 12)
+        self.client.force_login(self.admin)
+
+    def test_fusion_approuve_le_poste(self):
+        url = f"/postes/{self.agent.pk}/fusionner/{self.e.pk}/"
+        self.assertContains(self.client.get(url), "Approuver aussi le poste")
+        self.client.post(url, {"approuver": "1"})
+        self.agent.refresh_from_db()
+        self.assertEqual(self.agent.statut, Agent.Statut.ACTIF)
+
+    def test_bouton_approuver_sur_les_fiches(self):
+        self.assertContains(self.client.get(f"/admin/postes/agent/{self.agent.pk}/change/"), "Approuver le poste")
+        Agent.objects.filter(pk=self.agent.pk).update(equipement=self.e)
+        self.assertContains(self.client.get(f"/equipements/{self.e.pk}/"), "en attente d'approbation")
+        r = self.client.post(f"/postes/{self.agent.pk}/approuver/", {"suivant": f"/equipements/{self.e.pk}/"})
+        self.assertRedirects(r, f"/equipements/{self.e.pk}/", fetch_redirect_response=False)
+        self.agent.refresh_from_db()
+        self.assertEqual(self.agent.statut, Agent.Statut.ACTIF)
+
+    def test_approbation_reservee_aux_administrateurs(self):
+        from comptes.models import Role, UtilisateurRole
+        tech = Utilisateur.objects.create_user("tech", password="x" * 12)
+        UtilisateurRole.objects.create(utilisateur=tech, role=Role.TECHNICIEN, entite=self.dg)
+        self.client.force_login(tech)
+        self.client.post(f"/postes/{self.agent.pk}/approuver/")
+        self.agent.refresh_from_db()
+        self.assertEqual(self.agent.statut, Agent.Statut.EN_ATTENTE)
+
+    def test_plusieurs_disques_avec_type(self):
+        from inventaire.configuration import disques_de, resume_stockage
+        Agent.objects.filter(pk=self.agent.pk).update(statut=Agent.Statut.ACTIF, equipement=self.e)
+        self.agent.refresh_from_db()
+        services.enregistrer_inventaire(self.agent, {"disques": [
+            {"modele": "NVMe LITEON", "taille_go": 238, "type": "NVMe"}, {"modele": "ST500", "taille_go": 466, "type": "HDD"}],
+            "architecture": "64-bit"})
+        self.e.refresh_from_db()
+        self.assertEqual(disques_de(self.e.caracteristiques), [{"taille": "238 Go", "type": "NVMe"},
+                                                               {"taille": "466 Go", "type": "HDD"}])
+        self.assertEqual(resume_stockage(disques_de(self.e.caracteristiques)), "238 Go NVMe + 466 Go HDD")
+        self.assertEqual(self.e.caracteristiques["Architecture"], "64 bits")
+        self.assertContains(self.client.get(f"/equipements/{self.e.pk}/"), "238 Go NVMe + 466 Go HDD")
+
+    def test_formulaire_disques_et_architecture(self):
+        from inventaire.formulaires import EquipementForm
+        self.e.caracteristiques = {"Disque": "256 Go + 1 To", "Type de disque": "SSD + HDD", "Architecture": "x64"}
+        self.e.save()
+        f = EquipementForm(instance=self.e)
+        self.assertEqual((f.fields["disque_1_taille"].initial, f.fields["disque_1_type"].initial), ("256 Go", "SSD"))
+        self.assertEqual((f.fields["disque_2_taille"].initial, f.fields["disque_2_type"].initial), ("1 To", "HDD"))
+        archi = [n for n, c in f.fields.items() if c.label == "Architecture"][0]
+        self.assertEqual(f.fields[archi].initial, "64 bits")
+        # saisie de trois disques dans l'administration
+        r = self.client.get(f"/admin/inventaire/equipement/{self.e.pk}/change/")
+        self.assertContains(r, "id_disque_3_taille")
+        self.assertContains(r, "js/disques.js")

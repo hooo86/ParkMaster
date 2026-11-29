@@ -91,6 +91,10 @@
     {% if agent %}
     <article class="carte">
       <header><h2>Supervision</h2><a class="lien" href="{% url 'admin:postes_agent_change' agent.pk %}">Détails du poste</a></header>
+      {% if agent.statut == "EN_ATTENTE" %}
+      <div class="alerte-acces" style="align-items:center;justify-content:space-between;margin:0"><span><span class="ms">hourglass_top</span> Poste <b>en attente d'approbation</b> : il ne reçoit encore ni installation, ni inventaire à la demande, ni accès distant.</span>
+        {% if peut_approuver_poste %}<form method="post" action="{% url 'postes_approuver' agent.pk %}">{% csrf_token %}<input type="hidden" name="suivant" value="{{ request.get_full_path }}"><button class="btn btn-primaire"><span class="ms">verified</span>Approuver</button></form>{% endif %}</div>
+      {% endif %}
       <div class="grille g4 serre">
         <div><div class="small muted">Connexion</div><b class="{% if agent.en_ligne %}t-succes{% else %}muted{% endif %}">{% if agent.en_ligne %}● En ligne{% else %}○ Hors ligne{% endif %}</b></div>
         <div><div class="small muted">Processeur</div><b class="num">{{ agent.cpu|floatformat:0|default:"—" }} %</b><div class="progression"><div style="width:{{ agent.cpu|default:0|floatformat:0 }}%"></div></div></div>

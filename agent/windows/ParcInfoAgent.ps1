@@ -7,7 +7,7 @@
   Configuration : C:\ProgramData\ParcInfo\agent.json (accès réservé à SYSTEM et aux administrateurs).
 #>
 $ErrorActionPreference = 'Stop'
-$VERSION = '1.1.0'
+$VERSION = '1.2.0'
 $Dossier = Join-Path $env:ProgramData 'ParcInfo'
 $FichierConfig = Join-Path $Dossier 'agent.json'
 $FichierEtat = Join-Path $Dossier 'etat.json'
@@ -59,6 +59,20 @@ function Get-Mesures($Services) {
     return @{ cpu = $cpu; ram = $ram; disques = $disques; services = $etatServices }
 }
 
+function Get-Disques {
+    # Disques internes avec leur type (SSD, NVMe, HDD) ; les disques USB / cartes mémoire sont ignorés
+    try {
+        return @(Get-PhysicalDisk -ErrorAction Stop | Where-Object { $_.BusType -notin @('USB', 'SD', 'MMC', 'File Backed Virtual') } |
+            Sort-Object DeviceId | ForEach-Object {
+                $type = if ([string]$_.BusType -eq 'NVMe') { 'NVMe' } elseif ([string]$_.MediaType -eq 'SSD') { 'SSD' }
+                        elseif ([string]$_.MediaType -eq 'HDD') { 'HDD' } elseif ($_.FriendlyName -match 'SSD|NVMe') { 'SSD' } else { '' }
+                @{ modele = [string]$_.FriendlyName; taille_go = [math]::Round($_.Size / 1GB); type = $type } })
+    } catch {
+        return @(Get-CimInstance Win32_DiskDrive | Where-Object { $_.InterfaceType -ne 'USB' -and $_.MediaType -notmatch 'Removable' } |
+            ForEach-Object { @{ modele = $_.Model; taille_go = [math]::Round($_.Size / 1GB); type = $(if ($_.Model -match 'NVMe') { 'NVMe' } elseif ($_.Model -match 'SSD') { 'SSD' } else { '' }) } })
+    }
+}
+
 function Get-Inventaire {
     $cs = Get-CimInstance Win32_ComputerSystem
     $bios = Get-CimInstance Win32_BIOS
@@ -76,7 +90,7 @@ function Get-Inventaire {
         processeur = (@(Get-CimInstance Win32_Processor)[0].Name).Trim()
         ram_go = [math]::Round($cs.TotalPhysicalMemory / 1GB)
         os = "$($os.Caption) $($os.Version)"; architecture = $os.OSArchitecture
-        disques = @(Get-CimInstance Win32_DiskDrive | ForEach-Object { @{ modele = $_.Model; taille_go = [math]::Round($_.Size / 1GB) } })
+        disques = @(Get-Disques)
         reseau = @(Get-CimInstance Win32_NetworkAdapterConfiguration -Filter 'IPEnabled=True' | ForEach-Object {
                 @{ carte = $_.Description; mac = $_.MACAddress; ip = (@($_.IPAddress) -join ', ') } })
         logiciels = $logiciels

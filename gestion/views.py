@@ -20,6 +20,7 @@ from inventaire.models import Equipement, Famille, HistoriqueEquipement, Install
 from operations.models import Affectation, AffectationBeneficiaire
 from support.models import Priorite, Ticket
 from postes.acces import peut_acceder as peut_acceder_poste
+from postes.services import peut_approuver as peut_approuver_poste
 from . import recherche_equipements
 
 S = Equipement.Statut
@@ -457,9 +458,15 @@ def equipement_detail(request, pk):
         "categorie", "modele__marque", "entite", "localisation", "fournisseur", "parent"), pk=pk)
     _annoter_statut(e)
     aujourd_hui = timezone.localdate()
-    from inventaire.configuration import CONFIG_ORDINATEUR, CLES_CONFIG, est_ordinateur
+    from inventaire.configuration import CONFIG_ORDINATEUR, CLES_CONFIG, disques_de, est_ordinateur, resume_stockage
     carac = {**(e.modele.caracteristiques if e.modele else {}), **(e.caracteristiques or {})}
-    config = [(libelle, carac.get(cle) or "—") for cle, libelle, _ in CONFIG_ORDINATEUR] if est_ordinateur(e) else []
+    config = []
+    if est_ordinateur(e):
+        for cle, libelle, _ in CONFIG_ORDINATEUR:
+            if cle == "Type de disque":
+                continue  # le type est indiqué disque par disque dans « Stockage »
+            valeur = resume_stockage(disques_de(carac)) if cle == "Disque" else carac.get(cle)
+            config.append((libelle, valeur or "—"))
     config_vide = all(v == "—" for _, v in config)
     specs = [(k, v) for k, v in carac.items() if v not in (None, "") and (not config or k not in CLES_CONFIG)]
     specs += [(k, v) for k, v in [("Numéro de série", e.numero_serie), ("Nom d'hôte", e.hostname), ("Nom NetBIOS", e.nom_netbios),
@@ -524,6 +531,7 @@ def equipement_detail(request, pk):
                                                                and peut_acceder_poste(request.user)),
         "pret_retard": aff.en_retard if aff else False,
         "jours_retard": (aujourd_hui - aff.date_retour_prevue).days if aff and aff.en_retard else 0,
+        "peut_approuver_poste": bool(agent and peut_approuver_poste(request.user)),
         "fusion_poste_possible": bool(e.categorie.famille in (Famille.POSTE, Famille.SERVEUR)
                                       and e.statut != Equipement.Statut.REFORME and peut_acceder_poste(request.user)),
         "acces_distant_possible": bool(agent and agent.os == "WINDOWS" and agent.statut == "ACTIF"

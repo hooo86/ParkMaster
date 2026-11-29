@@ -291,3 +291,5 @@ body.pm-admin { background: var(--surface); font: 400 14px/20px var(--f-body); c
 .pm-admin #result_list .outil-colonnes .ms { color: inherit; }
 .pm-admin .explication-code { font-size: 12px; color: var(--on-error-container); background: var(--error-container);
   border-radius: var(--r-sm); padding: 4px 8px; margin-bottom: 4px; max-width: 360px; white-space: normal; }
+.pm-admin .bouton-ajout-disque { margin: 8px 0 8px 170px; }
+.pm-admin .form-row[hidden] { display: none; }

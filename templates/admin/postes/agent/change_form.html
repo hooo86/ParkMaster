@@ -1,5 +1,9 @@
 {% extends "admin/change_form.html" %}
 {% block object-tools-items %}
+  {% if approbation_possible %}
+  <li><form method="post" action="{% url 'postes_approuver' original.pk %}">{% csrf_token %}
+    <button type="submit" class="outil-action principal" title="Le poste recevra ses tâches (installations, inventaire, accès distant) dès son prochain contact"><span class="ms ms-sm">verified</span>Approuver le poste</button></form></li>
+  {% endif %}
   {% if fusion_possible %}
   <li><a class="outil-action" href="{% url 'postes_fusion_equipement' original.pk %}" title="Lier ce poste à sa fiche d'inventaire en comparant les informations"><span class="ms ms-sm">merge</span>{% if original.equipement_id %}Changer d'équipement{% else %}Fusionner avec un équipement{% endif %}</a></li>
   {% endif %}

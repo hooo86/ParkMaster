@@ -12,6 +12,7 @@ from django.db.models import Q
 from django.shortcuts import get_object_or_404, redirect, render
 
 from core.permissions import filtrer_perimetre, gestion_requise
+from inventaire.configuration import architecture_normalisee, disques_de, ecrire_disques, resume_stockage
 from inventaire.models import Equipement, Famille, HistoriqueEquipement
 from . import services
 from .acces import peut_acceder
@@ -42,9 +43,9 @@ def valeurs_poste(agent):
         "adresse_mac": str(cartes[0]["mac"])[:17] if cartes else "",
         "CPU": str(inv.get("processeur") or ""),
         "RAM": f"{inv['ram_go']} Go" if inv.get("ram_go") else "",
-        "Disque": " + ".join(f"{d['taille_go']} Go" for d in disques),
+        "Disque": resume_stockage(services.stockage_depuis_inventaire(inv)),
         "OS": str(inv.get("os") or agent.os_version or ""),
-        "Architecture": str(inv.get("architecture") or ""),
+        "Architecture": architecture_normalisee(inv.get("architecture")),
     }
 
 
@@ -53,6 +54,7 @@ def valeurs_equipement(e):
     v = {cle: str((carac.get(cle) if cle in CARACTERISTIQUES else getattr(e, cle)) or "")
          for cle, _ in CHAMPS if cle != "modele"}
     v["modele"] = str(e.modele) if e.modele_id else ""
+    v["Disque"] = resume_stockage(disques_de(carac))
     return v
 
 
@@ -88,6 +90,23 @@ def _score(v_poste, e):
     if v_poste["adresse_ip"] and str(e.adresse_ip or "") == v_poste["adresse_ip"]:
         s += 15
     return s
+
+
+@gestion_requise
+def approuver(request, pk):
+    from django.http import HttpResponseNotAllowed
+    from django.utils.http import url_has_allowed_host_and_scheme
+    if request.method != "POST":
+        return HttpResponseNotAllowed(["POST"])
+    if not services.peut_approuver(request.user):
+        raise PermissionDenied
+    agent = get_object_or_404(_agents(request.user), pk=pk)
+    if services.approuver(agent):
+        messages.success(request, f"Poste {agent.hostname} approuvé : il recevra ses tâches à son prochain contact.")
+    suivant = request.POST.get("suivant") or ""
+    if suivant and url_has_allowed_host_and_scheme(suivant, allowed_hosts={request.get_host()}):
+        return redirect(suivant)
+    return redirect("admin:postes_agent_change", agent.pk)
 
 
 @gestion_requise
@@ -152,7 +171,9 @@ def fusionner(request, pk, equipement_pk):
             for cle, _ in CHAMPS:
                 if request.POST.get(f"choix_{cle}") != "poste" or not vp[cle]:
                     continue
-                if cle in CARACTERISTIQUES:
+                if cle == "Disque":
+                    ecrire_disques(carac, services.stockage_depuis_inventaire(agent.inventaire or {}))
+                elif cle in CARACTERISTIQUES:
                     carac[cle] = vp[cle]
                 elif cle == "modele":
                     m = services.modele_depuis_inventaire(agent.inventaire or {}, e.categorie)
@@ -169,6 +190,8 @@ def fusionner(request, pk, equipement_pk):
                 Agent.objects.filter(pk=autre_agent.pk).update(equipement=None)
             agent.equipement, agent.entite = e, e.entite
             agent.save(update_fields=["equipement", "entite", "updated_at"])
+            if request.POST.get("approuver") and agent.statut == Agent.Statut.EN_ATTENTE and services.peut_approuver(request.user):
+                services.approuver(agent)
             apres = valeurs_equipement(e)
             HistoriqueEquipement.objects.create(
                 equipement=e, type_evenement=HistoriqueEquipement.Type.MODIFICATION, utilisateur=request.user,
@@ -188,4 +211,6 @@ def fusionner(request, pk, equipement_pk):
                        "identiques": vp[cle] == ve[cle], "poste_par_defaut": prendre_poste})
     return render(request, "postes/fusion_comparaison.html", {
         "agent": agent, "e": e, "lignes": lignes, "autre_agent": autre_agent,
-        "change_entite": agent.entite_id and agent.entite_id != e.entite_id})
+        "change_entite": agent.entite_id and agent.entite_id != e.entite_id,
+        "a_approuver": agent.statut == Agent.Statut.EN_ATTENTE,
+        "peut_approuver": services.peut_approuver(request.user)})

@@ -117,6 +117,16 @@ class AgentAdmin(PerimetreMixin, admin.ModelAdmin):
     def has_add_permission(self, request):
         return False  # les postes s'enregistrent eux-mêmes via l'agent
 
+    def changelist_view(self, request, extra_context=None):
+        en_attente = self.get_queryset(request).filter(statut=Agent.Statut.EN_ATTENTE).count()
+        if en_attente and request.GET.get("statut__exact") != Agent.Statut.EN_ATTENTE and request.method == "GET":
+            url = reverse("admin:postes_agent_changelist") + "?statut__exact=EN_ATTENTE"
+            self.message_user(request, format_html(
+                '{} poste(s) en attente d\'approbation : <a href="{}">les afficher</a>, puis cochez-les et choisissez '
+                '« Approuver les postes sélectionnés » (ou ouvrez un poste et cliquez sur « Approuver le poste »).',
+                en_attente, url), messages.WARNING)
+        return super().changelist_view(request, extra_context)
+
     def change_view(self, request, object_id, form_url="", extra_context=None):
         from .acces import peut_acceder
         a = self.get_object(request, object_id)
@@ -124,6 +134,8 @@ class AgentAdmin(PerimetreMixin, admin.ModelAdmin):
         extra["acces_possible"] = bool(a and a.os == SystemeExploitation.WINDOWS and a.statut == Agent.Statut.ACTIF
                                        and peut_acceder(request.user))
         extra["fusion_possible"] = bool(a and a.statut != Agent.Statut.REVOQUE and peut_acceder(request.user))
+        extra["approbation_possible"] = bool(a and a.statut == Agent.Statut.EN_ATTENTE
+                                             and services.peut_approuver(request.user))
         return super().change_view(request, object_id, form_url, extra)
 
     @admin.display(description="état")
@@ -199,12 +211,11 @@ class AgentAdmin(PerimetreMixin, admin.ModelAdmin):
     @admin.action(description="Approuver les postes sélectionnés")
     def approuver(self, request, queryset):
         n = 0
+        if not services.peut_approuver(request.user):
+            self.message_user(request, "Approbation réservée aux administrateurs.", messages.ERROR)
+            return
         for a in queryset.exclude(statut=Agent.Statut.ACTIF):
-            a.statut = Agent.Statut.ACTIF
-            if a.equipement_id and not a.entite_id:
-                a.entite = a.equipement.entite
-            a.save()
-            n += 1
+            n += services.approuver(a)
         self.message_user(request, f"{n} poste(s) approuvé(s).")
 
     @admin.action(description="Révoquer (l'agent ne pourra plus se connecter)")

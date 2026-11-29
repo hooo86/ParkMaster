@@ -248,8 +248,8 @@ class EquipementAdmin(Perimetre, admin.ModelAdmin):
 
     def get_fieldsets(self, request, obj=None):
         from inventaire.configuration import est_ordinateur
-        from inventaire.formulaires import CHAMPS_CONFIG
-        champs = [f for f in self.get_fields(request, obj) if f not in CHAMPS_CONFIG and f != "caracteristiques"]
+        from inventaire.formulaires import CHAMPS_CONFIG, CHAMPS_CONFIG_PLATS
+        champs = [f for f in self.get_fields(request, obj) if f not in CHAMPS_CONFIG_PLATS and f != "caracteristiques"]
         blocs = [(None, {"fields": champs})]
         if obj is None or est_ordinateur(obj):
             blocs.append(("Configuration matérielle", {

@@ -10,6 +10,8 @@ from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 
 from core.models import Entite, Parametre
+from inventaire.configuration import (architecture_normalisee, disques_de, ecrire_disques, taille_lisible,
+                                      type_disque_normalise)
 from .models import Agent, Deploiement, LogicielDetecte, Paquet, Releve, SystemeExploitation, Tache
 
 log = logging.getLogger("parcinfo")
@@ -395,6 +397,23 @@ def detecter_changements(agent, ancien, nouveau, logiciels, date=None):
         vu_le=None if alerte else date)
 
 
+def approuver(agent):
+    """Active un poste en attente : il recevra ses tâches et sa configuration au prochain contact."""
+    if agent.statut == Agent.Statut.ACTIF:
+        return False
+    agent.statut = Agent.Statut.ACTIF
+    if agent.equipement_id and not agent.entite_id:
+        agent.entite = agent.equipement.entite
+    agent.save()
+    return True
+
+
+def peut_approuver(user):
+    """Approuver un poste lui ouvre l'administration à distance : super-administrateur ou administrateur d'entité."""
+    from comptes.models import Role
+    return user.is_authenticated and (user.est_super_admin or Role.ADMIN_DR in user.codes_roles())
+
+
 def demander_actualisation(agent, user=None):
     """Inventaire complet immédiat (au prochain contact du poste, ≤ intervalle de l'agent)."""
     Agent.objects.filter(pk=agent.pk).update(inventaire_demande=True)
@@ -439,6 +458,21 @@ def modele_depuis_inventaire(materiel, categorie):
             or Modele.objects.create(marque=marque, reference=reference, categorie=categorie))
 
 
+def stockage_depuis_inventaire(materiel):
+    """Disques internes remontés par l'agent → [{"taille": "256 Go", "type": "SSD"}, …] (type : agent 1.2.0+)."""
+    liste = []
+    for d in materiel.get("disques") or []:
+        if not isinstance(d, dict) or not d.get("taille_go"):
+            continue
+        try:
+            taille = taille_lisible(float(d["taille_go"]) * 1024)
+        except (TypeError, ValueError):
+            continue
+        type_ = type_disque_normalise(d.get("type") or "") or type_disque_normalise(d.get("modele") or "")
+        liste.append({"taille": taille, "type": "" if type_ == "Autre" else type_})
+    return liste
+
+
 def _maj_equipement(agent, materiel):
     """Reporte sur la fiche d'inventaire ce que l'agent a découvert : nom NetBIOS, IP, MAC, marque et modèle (s'ils
     manquent), configuration (processeur, mémoire, stockage, système et architecture). Le nom d'hôte saisi
@@ -465,13 +499,16 @@ def _maj_equipement(agent, materiel):
     nouvelles = {
         "CPU": materiel.get("processeur"),
         "RAM": f"{materiel['ram_go']} Go" if materiel.get("ram_go") else None,
-        "Disque": " + ".join(f"{d.get('taille_go')} Go" for d in disques if isinstance(d, dict) and d.get("taille_go")) or None,
         "OS": materiel.get("os") or agent.os_version,
-        "Architecture": materiel.get("architecture"),
+        "Architecture": architecture_normalisee(materiel.get("architecture")),
     }
     for k, v in nouvelles.items():
         if v and carac.get(k) != v:
             carac[k], modifie = v, True
+    liste = stockage_depuis_inventaire(materiel)
+    if liste and disques_de(carac) != liste:
+        ecrire_disques(carac, liste)
+        modifie = True
     if modifie:
         e.caracteristiques = carac
         e.save()

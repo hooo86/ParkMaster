@@ -187,7 +187,7 @@ class Importeur:
         composants GLPI (processeurs, barrettes mémoire, disques, système d'exploitation)."""
         if "configs" in self.cache:
             return self.cache["configs"]
-        from inventaire.configuration import taille_lisible
+        from inventaire.configuration import architecture_normalisee, ecrire_disques, taille_lisible
         configs = {}
 
         def item(it):
@@ -211,12 +211,10 @@ class Importeur:
             taille = taille_lisible(it.get("capacity"))
             if taille:
                 c = item(it)
-                c.setdefault("_disques", []).append(taille)
                 nom = _norm(disques.get(it.get("deviceharddrives_id"), {}).get("designation"))
-                if "ssd" in nom or "nvme" in nom:
-                    c.setdefault("_types", set()).add("NVMe" if "nvme" in nom else "SSD")
-                elif "hdd" in nom or "sata" in nom or "rpm" in nom:
-                    c.setdefault("_types", set()).add("HDD")
+                type_ = ("NVMe" if "nvme" in nom else "SSD" if "ssd" in nom
+                         else "HDD" if ("hdd" in nom or "sata" in nom or "rpm" in nom) else "")
+                c.setdefault("_disques", []).append({"taille": taille, "type": type_})
         cartes = self.dico("DeviceGraphicCard")
         for it in filter(ordinateur, self.dico("Item_DeviceGraphicCard").values()):
             nom = (cartes.get(it.get("devicegraphiccards_id"), {}).get("designation") or "").strip()
@@ -239,9 +237,9 @@ class Importeur:
             if c.get("_ram"):
                 c["RAM"] = taille_lisible(c.pop("_ram"))
             if c.get("_disques"):
-                c["Disque"] = " + ".join(c.pop("_disques"))
-            if c.get("_types"):
-                c["Type de disque"] = " + ".join(sorted(c.pop("_types")))
+                ecrire_disques(c, c.pop("_disques"))
+            if c.get("Architecture"):
+                c["Architecture"] = architecture_normalisee(c["Architecture"])
             if c.get("_gpu"):
                 c["Carte graphique"] = " + ".join(dict.fromkeys(c.pop("_gpu")))
             for cle in [k for k in c if k.startswith("_")]:

@@ -29,6 +29,7 @@ urlpatterns = [
     path("postes/installer-agent/", telechargement.page, name="agent_telechargement"),
     path("postes/<int:pk>/prendre-la-main/", acces.prendre_la_main, name="postes_prendre_la_main"),
     path("postes/<int:pk>/fusionner/", fusion.choisir_equipement, name="postes_fusion_equipement"),
+    path("postes/<int:pk>/approuver/", fusion.approuver, name="postes_approuver"),
     path("postes/<int:pk>/fusionner/<int:equipement_pk>/", fusion.fusionner, name="postes_fusionner"),
     path("equipements/<int:pk>/fusionner-poste/", fusion.choisir_poste, name="equipement_fusion_poste"),
     path("postes/<int:pk>/bureau-a-distance/", acces.bureau_a_distance, name="postes_bureau_a_distance"),

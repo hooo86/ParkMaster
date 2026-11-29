@@ -37,7 +37,10 @@
     </tbody>
   </table>
   <footer class="pied-table">
-    <span class="small muted">Les logiciels détectés par l'agent seront aussi rapprochés du catalogue sur cette fiche.</span>
+    {% if a_approuver %}
+      {% if peut_approuver %}<label class="case"><input type="checkbox" name="approuver" value="1" checked> <b>Approuver aussi le poste</b> (en attente d'approbation) : il recevra ses tâches dès son prochain contact</label>
+      {% else %}<span class="alerte-acces" style="margin:0"><span class="ms">hourglass_top</span>Ce poste attend l'approbation d'un administrateur.</span>{% endif %}
+    {% else %}<span class="small muted">Les logiciels détectés par l'agent seront aussi rapprochés du catalogue sur cette fiche.</span>{% endif %}
     <div class="actions">
       <a class="btn" href="{% url 'admin:postes_agent_change' agent.pk %}">Annuler</a>
       <button class="btn btn-primaire"><span class="ms">merge</span>Fusionner</button>
