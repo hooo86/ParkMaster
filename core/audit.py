@@ -18,8 +18,9 @@ MODELES_AUDITES = [
     "operations.RegleValidation", "operations.ModeleDocument", "support.Ticket", "support.SLA",
     "support.CategorieTicket", "kb.KbArticle", "notifications.ModeleNotification", "notifications.RegleAlerte",
     "postes.Agent", "postes.Paquet", "postes.Deploiement", "postes.Tache", "postes.RegleSupervision",
+    "internet.ConnexionInternet", "internet.PaiementAbonnement",
 ]
-CHAMPS_MASQUES = {"password", "cle", "valeur", "last_login", "updated_at", "created_at", "chemin", "jeton_hash",
+CHAMPS_MASQUES = {"password", "cle", "valeur", "mot_de_passe", "last_login", "updated_at", "created_at", "chemin", "jeton_hash",
                   "preferences", "inventaire", "dernier_contact", "cpu", "ram", "disque", "date_inventaire",
                   "derniere_synchro"}
 
@@ -36,7 +37,7 @@ def instantane(instance):
     data = {}
     for f in instance._meta.concrete_fields:
         if f.name in CHAMPS_MASQUES:
-            if f.name in ("password", "cle", "valeur"):
+            if f.name in ("password", "cle", "valeur", "mot_de_passe"):
                 data[f.name] = "***"
             continue
         data[f.name] = _serialiser(getattr(instance, f.attname))

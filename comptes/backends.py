@@ -52,11 +52,12 @@ class RolePermissionBackend:
     SAISIE = {"view", "add", "change"}
     MATRICE = {
         _R.ADMIN_DR: {"inventaire": TOUT, "operations": TOUT, "support": TOUT, "kb": TOUT, "postes": SAISIE,
-                      "core": LECTURE, "comptes": LECTURE},
+                      "internet": TOUT, "core": LECTURE, "comptes": LECTURE},
         _R.TECHNICIEN: {"inventaire": SAISIE, "support": SAISIE, "kb": SAISIE, "operations": {"view", "add"},
-                        "postes": SAISIE, "core": LECTURE},
-        _R.GESTIONNAIRE_STOCK: {"inventaire": SAISIE, "operations": SAISIE, "support": LECTURE, "core": LECTURE},
-        _R.VALIDEUR: {"inventaire": LECTURE, "operations": LECTURE, "core": LECTURE},
+                        "postes": SAISIE, "internet": LECTURE, "core": LECTURE},
+        _R.GESTIONNAIRE_STOCK: {"inventaire": SAISIE, "operations": SAISIE, "support": LECTURE, "internet": SAISIE,
+                                "core": LECTURE},
+        _R.VALIDEUR: {"inventaire": LECTURE, "operations": LECTURE, "internet": LECTURE, "core": LECTURE},
     }
     # Réglages sensibles réservés aux super-administrateurs, quel que soit le rôle
     RESERVES = {"core.parametre", "core.journalaudit", "comptes.mappinggroupead", "notifications"}

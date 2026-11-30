@@ -88,6 +88,32 @@ def alertes_licences(aujourd_hui):
     return n
 
 
+def alertes_internet(aujourd_hui):
+    """Abonnements internet : rappels avant l'expiration, puis relances tant que le paiement n'est pas saisi."""
+    from internet.models import ConnexionInternet
+    params, extras = RegleAlerte.config(RegleAlerte.Code.INTERNET)
+    if params is None:
+        return 0
+    n = 0
+    rappel = max(int(params.get("rappel_expiree_jours", 2) or 1), 1)
+    qs = (ConnexionInternet.objects.filter(statut=ConnexionInternet.Statut.ACTIVE, date_expiration__isnull=False)
+          .select_related("entite", "operateur"))
+    jours_avant = set(params.get("jours_avant", []))
+    for c in qs:
+        jours = (c.date_expiration - aujourd_hui).days
+        ctx = {"connexion": c, "lien": URL("admin:internet_connexioninternet_change", c.pk)}
+        dest = destinataires_gestion(c.entite) + extras
+        if jours >= 0 and jours in jours_avant:
+            ctx["jours"] = jours
+            n += notifier(Evenement.INTERNET_ECHEANCE, dest, ctx, c,
+                          cle_dedup=f"internet-{c.pk}-J{jours}-{c.date_expiration}")
+        elif jours < 0 and (-jours - 1) % rappel == 0:
+            ctx["jours"] = -jours
+            n += notifier(Evenement.INTERNET_EXPIREE, dest, ctx, c,
+                          cle_dedup=f"internet-{c.pk}-expiree-{c.date_expiration}-{aujourd_hui}")
+    return n
+
+
 def alertes_garanties(aujourd_hui):
     from inventaire.models import Equipement
     params, extras = RegleAlerte.config(RegleAlerte.Code.GARANTIE)
@@ -147,6 +173,7 @@ def executer_toutes():
         "mouvements": alertes_mouvements(aujourd_hui),
         "licences": alertes_licences(aujourd_hui),
         "garanties": alertes_garanties(aujourd_hui),
+        "abonnements internet": alertes_internet(aujourd_hui),
         "SLA": alertes_sla(),
         "base de connaissances": alertes_kb(aujourd_hui),
     }

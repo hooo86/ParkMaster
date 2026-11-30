@@ -24,6 +24,8 @@ class Evenement(models.TextChoices):
     MOUVEMENT_RETOUR = "MOUVEMENT_RETOUR", "Mouvement provisoire : retour dû"
     LICENCE_EXPIRATION = "LICENCE_EXPIRATION", "Licence : expiration proche"
     GARANTIE_EXPIRATION = "GARANTIE_EXPIRATION", "Garantie : expiration proche"
+    INTERNET_ECHEANCE = "INTERNET_ECHEANCE", "Connexion internet : abonnement bientôt expiré"
+    INTERNET_EXPIREE = "INTERNET_EXPIREE", "Connexion internet : abonnement expiré"
     EQUIPEMENT_PANNE = "EQUIPEMENT_PANNE", "Équipement passé en panne"
     DEPART_UTILISATEUR = "DEPART_UTILISATEUR", "Départ d'un utilisateur avec du matériel"
     KB_REVISION = "KB_REVISION", "Base de connaissances : article à réviser"
@@ -53,6 +55,7 @@ class RegleAlerte(models.Model):
         TRANSIT = "TRANSIT", "Matériel en transit trop longtemps"
         LICENCE = "LICENCE", "Expiration des licences"
         GARANTIE = "GARANTIE", "Expiration des garanties"
+        INTERNET = "INTERNET", "Expiration des abonnements internet"
         SLA = "SLA", "Dépassement de SLA"
         KB_REVISION = "KB_REVISION", "Révision des articles"
 
@@ -62,6 +65,7 @@ class RegleAlerte(models.Model):
         Code.TRANSIT: {"jours_max": 5},
         Code.LICENCE: {"jours_avant": [30, 15, 7]},
         Code.GARANTIE: {"jours_avant": [30, 15, 7]},
+        Code.INTERNET: {"jours_avant": [15, 7, 3, 1, 0], "rappel_expiree_jours": 2},
         Code.SLA: {},
         Code.KB_REVISION: {},
     }

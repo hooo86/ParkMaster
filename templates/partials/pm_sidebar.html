@@ -11,6 +11,7 @@
       <a href="{% url 'admin:operations_affectation_changelist' %}" class="{% if pm_page == 'affectations' %}actif{% endif %}"><span><span class="ms">assignment_ind</span>Affectations</span></a>
       <a href="{% url 'admin:operations_mouvement_changelist' %}" class="{% if pm_page == 'mouvements' %}actif{% endif %}"><span><span class="ms">local_shipping</span>Mouvements &amp; achats</span></a>
       <a href="{% url 'admin:inventaire_licence_changelist' %}" class="{% if pm_page == 'licences' %}actif{% endif %}"><span><span class="ms">verified_user</span>Licences</span></a>
+      <a href="{% url 'admin:internet_connexioninternet_changelist' %}" class="{% if pm_page == 'internet' %}actif{% endif %}" title="Lignes internet, paiements des abonnements et échéances"><span><span class="ms">router</span>Internet</span>{% if nb_internet_echeance %}<span class="pm-pastille">{{ nb_internet_echeance }}</span>{% endif %}</a>
     </nav>
     <div class="pm-section">
       <div class="pm-section-titre">Postes clients</div>

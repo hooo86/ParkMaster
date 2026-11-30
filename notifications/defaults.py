@@ -189,6 +189,36 @@ Postes : {{ licence.nb_utilises }} utilisés / {{ licence.nb_postes }}
 
 {{ lien }}""",
     ),
+    "INTERNET_ECHEANCE": (
+        "Internet {{ connexion }} : abonnement {% if jours == 0 %}expire aujourd'hui{% else %}expire dans {{ jours }} jour(s){% endif %}",
+        """L'abonnement de la connexion internet suivante arrive à expiration. Pensez à le payer pour éviter la coupure.
+
+Connexion : {{ connexion }}
+Opérateur : {{ connexion.operateur|default:"—" }}
+Entité : {{ connexion.entite }}
+Téléphone : {{ connexion.numero_telephone|default:"—" }}
+N° de contrat : {{ connexion.numero_contrat|default:"—" }}
+Adresse IP : {{ connexion.adresse_ip|default:"—" }}
+Payé jusqu'au : {{ connexion.date_expiration|date:"d/m/Y" }}
+Montant à payer : {% if connexion.cout %}{{ connexion.cout|floatformat:2 }} DA ({{ connexion.get_periodicite_display|lower }}){% else %}non renseigné{% endif %}
+
+Enregistrer le paiement : {{ lien }}""",
+    ),
+    "INTERNET_EXPIREE": (
+        "Internet {{ connexion }} : abonnement expiré depuis {{ jours }} jour(s)",
+        """L'abonnement de la connexion internet suivante est expiré et aucun paiement n'a été enregistré.
+
+Connexion : {{ connexion }}
+Opérateur : {{ connexion.operateur|default:"—" }}
+Entité : {{ connexion.entite }}
+Téléphone : {{ connexion.numero_telephone|default:"—" }}
+N° de contrat : {{ connexion.numero_contrat|default:"—" }}
+Expiré le : {{ connexion.date_expiration|date:"d/m/Y" }}
+Montant à payer : {% if connexion.cout %}{{ connexion.cout|floatformat:2 }} DA{% else %}non renseigné{% endif %}
+
+Si le paiement a déjà été fait, enregistrez-le sur la fiche de la connexion : {{ lien }}
+Si la connexion n'est plus utilisée, passez-la au statut « Résiliée » pour arrêter ces rappels.""",
+    ),
     "GARANTIE_EXPIRATION": (
         "{{ equipements|length }} équipement(s) : fin de garantie dans {{ jours }} jour(s)",
         """Les équipements suivants arrivent en fin de garantie le {{ date|date:"d/m/Y" }} :

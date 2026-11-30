@@ -196,6 +196,17 @@ def _echeances(user, tickets, eqs):
         items.append({"quand": l.date_expiration.strftime("%d/%m"), "titre": f"Licence {l}",
                       "detail": f"{l.nb_postes} poste(s) – expire dans {l.jours_restants} j", "icone": "verified_user",
                       "couleur": "t-primaire", "url": admin_url("inventaire_licence_change", l.pk), "ordre": 2})
+    from internet.models import ConnexionInternet
+    lignes = filtrer_perimetre(ConnexionInternet.objects.filter(
+        statut=ConnexionInternet.Statut.ACTIVE, date_expiration__lte=aujourd_hui + timedelta(days=15)), user)
+    for c in lignes.order_by("date_expiration")[:3]:
+        expiree = c.date_expiration < aujourd_hui
+        items.append({"quand": "Expiré" if expiree else c.date_expiration.strftime("%d/%m"),
+                      "titre": f"Internet {c}",
+                      "detail": (f"Abonnement expiré depuis {-c.jours_restants} j" if expiree
+                                 else f"Abonnement à payer – expire dans {c.jours_restants} j"),
+                      "icone": "router", "couleur": "t-alerte" if expiree or c.jours_restants <= 3 else "t-primaire",
+                      "url": admin_url("internet_connexioninternet_change", c.pk), "ordre": 0 if expiree else 2})
     prets = filtrer_perimetre(Affectation.objects.filter(statut=Affectation.Statut.ACTIVE, date_retour_prevue__isnull=False,
                                                           date_retour_prevue__lte=aujourd_hui + timedelta(days=7)), user)
     for a in prets.order_by("date_retour_prevue")[:3]:

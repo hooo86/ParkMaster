@@ -20,7 +20,7 @@ conversation avec un assistant. Il résume l'application, son installation, l'é
 | **Pourquoi le port 8443** | les ports 80/443 de la VM appartiennent au proxy Docker d'une autre application (CarboRewind) |
 | **Certificat** | autorité de certification interne « ParcInfo » (`/etc/parcinfo-tls/`), à importer sur les postes clients |
 | **Langue** | interface, code, commentaires et messages de commit en **français** |
-| **Tests** | 118 tests automatiques (`python manage.py test`), tous verts au dernier commit |
+| **Tests** | 130 tests automatiques (`python manage.py test`), tous verts au dernier commit |
 
 ---
 
@@ -55,6 +55,20 @@ conversation avec un assistant. Il résume l'application, son installation, l'é
 ### Support, base de connaissances, notifications (`support`, `kb`, `notifications`)
 - Tickets avec SLA, base de connaissances.
 - Notifications et alertes quotidiennes : prêts, garanties, licences, SLA.
+
+### Connexions internet (`internet`)
+- Fiche par ligne : opérateur (fournisseur), type (fibre, ADSL, 4G, LS, VSAT…), statut, entité, emplacement,
+  **numéro de téléphone**, n° de contrat, **adresse IP** (fixe ou non), masque, passerelle, DNS, débit,
+  identifiant et **mot de passe chiffré**, modem / routeur rattaché.
+- **Coût** de l'abonnement et périodicité (mensuelle à annuelle), coût mensuel / annuel calculé.
+- **Paiements** saisis sur la fiche (ou action de lot « paiement de la période suivante ») :
+  montant et période remplis par défaut, justificatif joint ; chaque paiement **prolonge la date d'expiration**,
+  l'annulation du dernier paiement la ramène en arrière.
+- Liste : filtre par échéance (expirées, ≤ 7 j, ≤ 30 j), total des coûts, export CSV. Pastille dans le menu
+  « Internet » (expirées ou ≤ 7 j) et rappel sur le tableau de bord.
+- **Alertes e-mail** (règle `INTERNET`, réglable dans Notifications › Règles d'alerte) : à J-15, 7, 3, 1 et le jour même,
+  puis relance tous les 2 jours tant que l'abonnement expiré n'est pas payé (sauf connexion suspendue ou résiliée).
+- Droits : admin d'entité (tout), gestionnaire de stock (saisie), technicien et valideur (lecture).
 
 ### Comptes et organisation (`comptes`, `core`)
 - Rôles : super-admin, admin d'entité (`ADMIN_DR`), technicien, gestionnaire de stock, valideur, utilisateur. Des groupes standard sont synchronisés avec ces rôles.
@@ -120,6 +134,7 @@ notifications/   notifications et alertes planifiées (alertes.py)
 postes/          agents : api.py, services.py, fusion.py, acces.py, admin.py, telechargement.py
 gestion/         interface ParcMaster (tableau de bord, inventaire, fiches) ; recherche_equipements.py
 glpi/            import GLPI (importeur.py, client_*.py)
+internet/        connexions internet, paiements des abonnements (alertes : notifications/alertes.py)
 agent/           agents Windows / Linux
 deploy/          deploy.sh (installation et mise à jour), nginx-parcinfo.conf, parcinfo.service
 templates/ static/
