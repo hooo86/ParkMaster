@@ -36,6 +36,9 @@ rsync -a --delete --exclude .env --exclude media/ --exclude staticfiles/ --exclu
 rm -rf "$TMP"
 install -d -o parcinfo -g www-data -m 750 $APP/media
 chown -R parcinfo:www-data $APP
+# Nginx (groupe www-data) doit pouvoir traverser le dossier pour servir les fichiers statiques,
+# quel que soit le mode du dossier racine de l'archive (mktemp -d crée un dossier en 700).
+chmod 750 $APP
 
 echo "== 4. Configuration et base PostgreSQL dédiée"
 if [ ! -f $APP/.env ]; then
